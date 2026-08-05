@@ -1,29 +1,676 @@
+/* Farben liegen in Variablen, damit die App im dunklen Home Assistant nicht
+   als helle Fläche heraussticht. Umgeschaltet wird über die Systemeinstellung
+   des Geräts — Home Assistant gibt sein eigenes Theme nicht an das
+   Ingress-Fenster weiter. */
+:root {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --text: #1c1c1c;
+  --muted: #6b7280;
+  --border: #d1d5db;
+  --border-soft: #e5e7eb;
+  --accent: #0f766e;
+  --accent-text: #ffffff;
+  --accent-soft: #e6f4f1;
+  --chip: #f3f4f6;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --ok-bg: #dcfce7;
+  --ok-fg: #166534;
+  --warn-bg: #fef9c3;
+  --warn-fg: #854d0e;
+  --bad-bg: #fee2e2;
+  --bad-fg: #991b1b;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111214;
+    --surface: #1c1e21;
+    --text: #e8eaed;
+    --muted: #9aa0a6;
+    --border: #3c4043;
+    --border-soft: #2a2d31;
+    --accent: #4db6ac;
+    --accent-text: #04201d;
+    --accent-soft: #12312e;
+    --chip: #2a2d31;
+    --danger: #f28b82;
+    --danger-bg: #2a1b1b;
+    --danger-border: #5c2b2b;
+    --ok-bg: #16351f;
+    --ok-fg: #81c995;
+    --warn-bg: #3a3113;
+    --warn-fg: #fdd663;
+    --bad-bg: #3a1c1c;
+    --bad-fg: #f28b82;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
 }
 
 body {
   font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: #f4f5f7;
-  color: #1c1c1c;
+  background: var(--bg);
+  color: var(--text);
 }
 
-main {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 24px 16px;
+button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+}
+
+input,
+textarea,
+select {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+}
+
+/* ---- Gerüst ---- */
+
+.shell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+.shell-content {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.page {
+  padding: 16px 16px 24px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-code {
-  background: #e5e7eb;
-  border-radius: 4px;
-  padding: 1px 5px;
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
-.fehler {
-  color: #b91c1c;
+h1 {
+  font-size: 21px;
+}
+
+.shell-tabs {
+  flex: none;
+  display: flex;
+  background: var(--surface);
+  border-top: 1px solid var(--border-soft);
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 5;
+}
+
+.shell-tabs button {
+  flex: 1;
+  border: 0;
+  background: none;
+  padding: 8px 0 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.shell-tabs button span:last-child {
+  font-size: 11px;
+}
+
+.shell-tabs button.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ---- Liste ---- */
+
+.primary {
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-text);
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.search {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 15px;
+}
+
+.chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chips button {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.chips button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.count {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.recipe-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: var(--shadow);
+}
+
+.recipe-row.fresh {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.recipe-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.recipe-main b {
+  font-size: 15.5px;
+}
+
+.badges {
+  display: flex;
+  gap: 5px;
+  margin-top: 7px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  font-size: 11.5px;
+  border-radius: 6px;
+  padding: 2px 7px;
+  background: var(--chip);
+  color: var(--muted);
+}
+
+.badge.schnell {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.badge.mittel {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.badge.lang {
+  background: var(--bad-bg);
+  color: var(--bad-fg);
+}
+
+.chevron {
+  color: var(--muted);
+  font-size: 20px;
+}
+
+.empty {
+  color: var(--muted);
+  font-size: 14.5px;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  padding: 22px 16px;
+  text-align: center;
+}
+
+.toast {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(57px + env(safe-area-inset-bottom) + 16px);
+  z-index: 60;
+  background: var(--text);
+  color: var(--bg);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+
+/* ---- Editor ---- */
+
+.editor {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.editor-bar b {
+  font-size: 15px;
+}
+
+.bar-link {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+.bar-save {
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-text);
+  border-radius: 9px;
+  padding: 8px 15px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.editor-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.banner {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  border-radius: 10px;
+  padding: 11px 14px;
+  font-size: 13.5px;
+}
+
+.banner ul {
+  margin: 5px 0 0 16px;
+  padding: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field > span {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field em {
+  font-style: normal;
+  font-size: 12.5px;
+  color: var(--danger);
+}
+
+.field input,
+.field textarea {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 15px;
+  width: 100%;
+}
+
+.field input.bad,
+.field textarea.bad {
+  border-color: var(--danger);
+}
+
+.seg {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.seg button {
+  flex: 1;
+  border: 0;
+  background: none;
+  padding: 11px;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+
+.seg button.on {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.stepper button {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 17px;
+}
+
+.stepper b {
+  font-size: 19px;
+  min-width: 18px;
+  text-align: center;
+}
+
+.times {
+  display: flex;
+  gap: 12px;
+}
+
+.times > .field {
+  flex: 1;
+}
+
+.min {
+  position: relative;
+}
+
+.min i {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-style: normal;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.min input {
+  padding-right: 40px;
+}
+
+.cat {
+  font-size: 12px;
+  border-radius: 6px;
+  padding: 2px 8px;
+  align-self: flex-start;
+  background: var(--chip);
+}
+
+.cat.schnell {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.cat.mittel {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.cat.lang {
+  background: var(--bad-bg);
+  color: var(--bad-fg);
+}
+
+.hint {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: -8px;
+}
+
+/* Zutatenzeilen. Die Breiten stehen mit .row davor, weil .field input sonst
+   alles auf 100 % zieht. */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  position: relative;
+}
+
+.row .amount {
+  width: 68px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 8px;
+  font-size: 14.5px;
+  text-align: right;
+}
+
+.row .unit {
+  width: 92px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 6px;
+  font-size: 14px;
+}
+
+.name-wrap {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+
+.name-wrap input {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14.5px;
+}
+
+.new-tag {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10.5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+.suggest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 50;
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+
+.suggest button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 14.5px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.suggest button em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.suggest button.create {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.remove {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  padding: 6px;
+}
+
+.add {
+  align-self: flex-start;
+  border: 1px dashed var(--border);
+  background: none;
+  color: var(--accent);
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 14px;
+}
+
+.more {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 14.5px;
+  padding: 4px 0;
+}
+
+.archive {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--danger);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 14.5px;
+}
+
+/* ---- Desktop: aus der Tab-Leiste wird die Seitenleiste ---- */
+
+@media (min-width: 900px) {
+  .shell {
+    flex-direction: row;
+  }
+
+  .shell-content {
+    order: 2;
+    flex: 1;
+  }
+
+  .shell-tabs {
+    order: 1;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 4px;
+    width: 220px;
+    flex: none;
+    border-top: 0;
+    border-right: 1px solid var(--border-soft);
+    padding: 16px 10px;
+  }
+
+  .shell-tabs button {
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+  }
+
+  .shell-tabs button span:last-child {
+    font-size: 14.5px;
+  }
+
+  .shell-tabs button.on {
+    background: var(--accent-soft);
+  }
+
+  .page {
+    max-width: 680px;
+    margin: 0 auto;
+    width: 100%;
+    padding: 28px 24px 60px;
+  }
+
+  .editor {
+    left: 220px;
+  }
+
+  .editor-body {
+    max-width: 680px;
+    margin: 0 auto;
+    width: 100%;
+    padding: 24px 24px 60px;
+  }
+
+  .toast {
+    left: auto;
+    right: 24px;
+    bottom: 24px;
+    max-width: 380px;
+  }
 }

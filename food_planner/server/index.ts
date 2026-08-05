@@ -1,8 +1,18 @@
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDb, dbPath } from "./db.ts";
+import {
+  createRecipe,
+  deleteRecipe,
+  listIngredients,
+  listRecipes,
+  setArchived,
+  updateRecipe,
+  validate,
+  type RecipeInput,
+} from "./recipes.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = join(here, "..", "web", "dist");
@@ -20,15 +30,32 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
+/**
+ * Antwort mit Statuscode; 422 trägt die Feldfehler, die der Editor anzeigt.
+ * Die Felder stehen ausgeschrieben da, weil Node TypeScript nur die Typen
+ * entfernt und Parameter-Properties deshalb nicht übersetzen kann.
+ */
+class HttpError extends Error {
+  status: number;
+  payload: unknown;
+
+  constructor(status: number, payload: unknown) {
+    super(`HTTP ${status}`);
+    this.status = status;
+    this.payload = payload;
+  }
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
 
   if (url.pathname.startsWith("/api/")) {
     try {
-      const body = handleApi(url.pathname);
+      const body = await handleApi(req, url.pathname);
       if (body === undefined) return send(res, 404, { error: "not found" });
       return send(res, 200, body);
     } catch (err) {
+      if (err instanceof HttpError) return send(res, err.status, err.payload);
       console.error(err);
       return send(res, 500, { error: String(err) });
     }
@@ -53,32 +80,76 @@ const server = createServer(async (req, res) => {
   }
 });
 
-function handleApi(pathname: string): unknown {
-  switch (pathname) {
-    case "/api/health":
-      return { ok: true, db: dbPath };
-    case "/api/units":
-      return db.prepare("SELECT id, name FROM units ORDER BY position").all();
-    case "/api/settings":
-      return Object.fromEntries(
-        db
-          .prepare("SELECT key, value FROM settings")
-          .all()
-          .map((r) => [r.key, r.value]),
-      );
-    case "/api/recipes":
-      return db
-        .prepare(
-          `SELECT id, name, type, servings, active_min, total_min, link, notes, archived
-             FROM recipes ORDER BY name`,
-        )
-        .all();
-    default:
-      return undefined;
+async function handleApi(req: IncomingMessage, pathname: string): Promise<unknown> {
+  const method = req.method ?? "GET";
+
+  if (method === "GET") {
+    switch (pathname) {
+      case "/api/health":
+        return { ok: true, db: dbPath };
+      case "/api/units":
+        return db.prepare("SELECT id, name FROM units ORDER BY position").all();
+      case "/api/settings":
+        return Object.fromEntries(
+          db
+            .prepare("SELECT key, value FROM settings")
+            .all()
+            .map((r) => [r.key, Number(r.value)]),
+        );
+      case "/api/ingredients":
+        return listIngredients(db);
+      case "/api/recipes":
+        return listRecipes(db);
+    }
+  }
+
+  if (pathname === "/api/recipes" && method === "POST") {
+    const input = await readJson<RecipeInput>(req);
+    throwOnErrors(validate(db, input));
+    return createRecipe(db, input);
+  }
+
+  const single = pathname.match(/^\/api\/recipes\/(\d+)$/);
+  if (single) {
+    const id = Number(single[1]);
+    if (method === "PUT") {
+      const input = await readJson<RecipeInput>(req);
+      throwOnErrors(validate(db, input, id));
+      return updateRecipe(db, id, input);
+    }
+    if (method === "DELETE") {
+      const out = deleteRecipe(db, id);
+      if (!out.ok) throw new HttpError(409, { error: out.reason });
+      return { ok: true };
+    }
+  }
+
+  const archive = pathname.match(/^\/api\/recipes\/(\d+)\/archive$/);
+  if (archive && method === "POST") {
+    const { archived } = await readJson<{ archived: boolean }>(req);
+    const out = setArchived(db, Number(archive[1]), archived);
+    if (!out) throw new HttpError(404, { error: "not found" });
+    return out;
+  }
+
+  return undefined;
+}
+
+function throwOnErrors(errors: ReturnType<typeof validate>): void {
+  if (errors.length > 0) throw new HttpError(422, { errors });
+}
+
+async function readJson<T>(req: IncomingMessage): Promise<T> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as T;
+  } catch {
+    throw new HttpError(400, { error: "kein gültiges JSON" });
   }
 }
 
-function send(res: import("node:http").ServerResponse, status: number, body: unknown): void {
+function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "content-type": MIME[".json"]! });
   res.end(JSON.stringify(body));
 }

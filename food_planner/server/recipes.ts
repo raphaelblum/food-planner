@@ -1,0 +1,263 @@
+import type { DatabaseSync } from "node:sqlite";
+
+export type RecipeType = "hauptgericht" | "fruehstueck";
+
+export interface IngredientInput {
+  name: string;
+  amount: number;
+  unitId: number;
+}
+
+export interface RecipeInput {
+  name: string;
+  type: RecipeType;
+  servings: number;
+  activeMin: number;
+  totalMin: number;
+  link?: string | null;
+  notes?: string | null;
+  ingredients: IngredientInput[];
+}
+
+export interface FieldError {
+  field: "name" | "type" | "servings" | "activeMin" | "totalMin" | "ingredients";
+  message: string;
+}
+
+/** Ein Rezept mit allem, was die Liste und der Editor brauchen. */
+export interface Recipe {
+  id: number;
+  name: string;
+  type: RecipeType;
+  servings: number;
+  activeMin: number;
+  totalMin: number;
+  link: string | null;
+  notes: string | null;
+  archived: boolean;
+  ingredients: {
+    ingredientId: number;
+    name: string;
+    amount: number;
+    unitId: number;
+    unit: string;
+  }[];
+}
+
+// ---- Lesen ----
+
+const RECIPE_COLUMNS = `
+  id, name, type, servings, active_min AS activeMin, total_min AS totalMin,
+  link, notes, archived
+`;
+
+export function listRecipes(db: DatabaseSync): Recipe[] {
+  const rows = db.prepare(`SELECT ${RECIPE_COLUMNS} FROM recipes ORDER BY name`).all();
+  const zutaten = db
+    .prepare(
+      `SELECT ri.recipe_id  AS recipeId,
+              ri.ingredient_id AS ingredientId,
+              i.name        AS name,
+              ri.amount     AS amount,
+              ri.unit_id    AS unitId,
+              u.name        AS unit
+         FROM recipe_ingredients ri
+         JOIN ingredients i ON i.id = ri.ingredient_id
+         JOIN units u       ON u.id = ri.unit_id
+        ORDER BY ri.recipe_id, ri.position, ri.id`,
+    )
+    .all();
+
+  const byRecipe = new Map<number, Recipe["ingredients"]>();
+  for (const z of zutaten as unknown as ({ recipeId: number } & Recipe["ingredients"][number])[]) {
+    const { recipeId, ...rest } = z;
+    const list = byRecipe.get(recipeId) ?? [];
+    list.push(rest);
+    byRecipe.set(recipeId, list);
+  }
+
+  return (rows as unknown as (Omit<Recipe, "ingredients" | "archived"> & { archived: number })[]).map(
+    (r) => ({ ...r, archived: r.archived === 1, ingredients: byRecipe.get(r.id) ?? [] }),
+  );
+}
+
+export function getRecipe(db: DatabaseSync, id: number): Recipe | undefined {
+  return listRecipes(db).find((r) => r.id === id);
+}
+
+/** Zutaten mit Verwendungszahl — sortiert die Vorschläge im Autocomplete. */
+export function listIngredients(db: DatabaseSync): {
+  id: number;
+  name: string;
+  category: string;
+  usage: number;
+}[] {
+  return db
+    .prepare(
+      `SELECT i.id, i.name, i.category, COUNT(ri.id) AS usage
+         FROM ingredients i
+         LEFT JOIN recipe_ingredients ri ON ri.ingredient_id = i.id
+        GROUP BY i.id
+        ORDER BY usage DESC, i.name`,
+    )
+    .all() as unknown as { id: number; name: string; category: string; usage: number }[];
+}
+
+// ---- Prüfen ----
+
+/**
+ * Dieselben Regeln, die der Editor anzeigt. Sie stehen hier, weil der Server
+ * die letzte Instanz ist — die Oberfläche prüft nur, um früher zu meckern.
+ */
+export function validate(
+  db: DatabaseSync,
+  input: RecipeInput,
+  ignoreId?: number,
+): FieldError[] {
+  const errors: FieldError[] = [];
+  const name = input.name?.trim() ?? "";
+
+  if (!name) {
+    errors.push({ field: "name", message: "Ein Name fehlt." });
+  } else {
+    const clash = db
+      .prepare("SELECT id FROM recipes WHERE lower(name) = lower(?) AND id IS NOT ?")
+      .get(name, ignoreId ?? null);
+    if (clash) errors.push({ field: "name", message: `„${name}" gibt es schon.` });
+  }
+
+  if (input.type !== "hauptgericht" && input.type !== "fruehstueck") {
+    errors.push({ field: "type", message: "Typ fehlt." });
+  }
+  if (!Number.isInteger(input.servings) || input.servings < 1) {
+    errors.push({ field: "servings", message: "Portionen müssen mindestens 1 sein." });
+  }
+  if (!input.activeMin) {
+    errors.push({ field: "activeMin", message: "Arbeitszeit fehlt." });
+  }
+  if (!input.totalMin) {
+    errors.push({ field: "totalMin", message: "Gesamtzeit fehlt." });
+  }
+  if (input.activeMin && input.totalMin && input.activeMin > input.totalMin) {
+    errors.push({
+      field: "totalMin",
+      message: "Die Gesamtzeit ist kürzer als die Arbeitszeit.",
+    });
+  }
+
+  const zutaten = input.ingredients ?? [];
+  if (zutaten.length === 0) {
+    errors.push({ field: "ingredients", message: "Mindestens eine Zutat." });
+  } else if (zutaten.some((z) => !z.name?.trim() || !(z.amount > 0) || !z.unitId)) {
+    errors.push({ field: "ingredients", message: "Eine Zutatenzeile ist unvollständig." });
+  }
+
+  return errors;
+}
+
+// ---- Schreiben ----
+
+/**
+ * Sucht die Zutat oder legt sie an. Der Editor fragt keine Kategorie ab, also
+ * landen neue Zutaten in „Sonstiges" und werden dort einsortiert, wo die
+ * Einkaufsliste sie braucht.
+ */
+function ensureIngredient(db: DatabaseSync, name: string): number {
+  const clean = name.trim();
+  const found = db
+    .prepare("SELECT id FROM ingredients WHERE lower(name) = lower(?)")
+    .get(clean) as { id: number } | undefined;
+  if (found) return found.id;
+  const res = db.prepare("INSERT INTO ingredients (name) VALUES (?)").run(clean);
+  return Number(res.lastInsertRowid);
+}
+
+function writeIngredients(db: DatabaseSync, recipeId: number, zutaten: IngredientInput[]): void {
+  db.prepare("DELETE FROM recipe_ingredients WHERE recipe_id = ?").run(recipeId);
+  const insert = db.prepare(
+    `INSERT INTO recipe_ingredients (recipe_id, ingredient_id, amount, unit_id, position)
+     VALUES (?, ?, ?, ?, ?)`,
+  );
+  zutaten.forEach((z, i) => {
+    insert.run(recipeId, ensureIngredient(db, z.name), z.amount, z.unitId, i);
+  });
+}
+
+export function createRecipe(db: DatabaseSync, input: RecipeInput): Recipe {
+  return inTransaction(db, () => {
+    const res = db
+      .prepare(
+        `INSERT INTO recipes (name, type, servings, active_min, total_min, link, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.name.trim(),
+        input.type,
+        input.servings,
+        input.activeMin,
+        input.totalMin,
+        input.link?.trim() || null,
+        input.notes?.trim() || null,
+      );
+    const id = Number(res.lastInsertRowid);
+    writeIngredients(db, id, input.ingredients);
+    return getRecipe(db, id)!;
+  });
+}
+
+export function updateRecipe(db: DatabaseSync, id: number, input: RecipeInput): Recipe {
+  return inTransaction(db, () => {
+    db.prepare(
+      `UPDATE recipes
+          SET name = ?, type = ?, servings = ?, active_min = ?, total_min = ?,
+              link = ?, notes = ?
+        WHERE id = ?`,
+    ).run(
+      input.name.trim(),
+      input.type,
+      input.servings,
+      input.activeMin,
+      input.totalMin,
+      input.link?.trim() || null,
+      input.notes?.trim() || null,
+      id,
+    );
+    writeIngredients(db, id, input.ingredients);
+    return getRecipe(db, id)!;
+  });
+}
+
+export function setArchived(db: DatabaseSync, id: number, archived: boolean): Recipe | undefined {
+  db.prepare("UPDATE recipes SET archived = ? WHERE id = ?").run(archived ? 1 : 0, id);
+  return getRecipe(db, id);
+}
+
+/**
+ * Hartes Löschen ist laut SPEC nur für Fehleingaben erlaubt, also für Rezepte,
+ * die noch nie in einem Plan standen. Alles andere wird archiviert.
+ */
+export function deleteRecipe(db: DatabaseSync, id: number): { ok: boolean; reason?: string } {
+  const used = db
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM plan_items  WHERE recipe_id = ?)
+            + (SELECT COUNT(*) FROM cook_events WHERE recipe_id = ?) AS n`,
+    )
+    .get(id, id) as { n: number };
+  if (used.n > 0) {
+    return { ok: false, reason: "Das Rezept stand schon in einem Plan — bitte archivieren." };
+  }
+  db.prepare("DELETE FROM recipes WHERE id = ?").run(id);
+  return { ok: true };
+}
+
+function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec("BEGIN");
+  try {
+    const out = fn();
+    db.exec("COMMIT");
+    return out;
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
