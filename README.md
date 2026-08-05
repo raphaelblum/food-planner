@@ -9,12 +9,19 @@ ist, in [WAYFINDER.md](./WAYFINDER.md) und den Tickets unter `wayfinder/`.
 
 ## Aufbau
 
+Dieses Repository ist ein **Add-on-Repository**: `repository.yaml` an der Wurzel
+meldet es bei Home Assistant an, die App selbst liegt in `food_planner/`. Der
+Zuschnitt kommt daher, dass Home Assistant jede App mit ihrem eigenen Ordner als
+Docker-Kontext baut — alles, was ins Image soll, muss darin liegen.
+
 | Ort | Inhalt |
 |---|---|
-| `server/` | Node-Server ohne Abhängigkeiten: liefert API und gebautes Frontend, SQLite über `node:sqlite` |
-| `server/schema.sql` | Das komplette Datenbankschema |
-| `web/` | Frontend mit React und Vite |
-| `config.yaml`, `Dockerfile` | Verpackung als Home-Assistant-App |
+| `repository.yaml` | Meldet das Repository bei Home Assistant an |
+| `food_planner/server/` | Node-Server ohne Abhängigkeiten: liefert API und gebautes Frontend, SQLite über `node:sqlite` |
+| `food_planner/server/schema.sql` | Das komplette Datenbankschema |
+| `food_planner/web/` | Frontend mit React und Vite |
+| `food_planner/config.yaml`, `food_planner/Dockerfile` | Verpackung als Home-Assistant-App |
+| `SPEC.md`, `wayfinder/` | Fachliche Spezifikation und Entscheidungen, nicht Teil des Images |
 
 Die Datenbank liegt produktiv in `/data/food-planner.db`. Nur dieser Pfad
 übersteht Add-on-Updates und landet in den Home-Assistant-Backups.
@@ -24,6 +31,7 @@ Die Datenbank liegt produktiv in `/data/food-planner.db`. Nur dieser Pfad
 Vorausgesetzt ist Node 22.18 oder neuer; produktiv läuft Node 24.
 
 ```bash
+cd food_planner
 npm install
 npm run dev
 ```
@@ -37,22 +45,25 @@ typecheck` prüft Server und Frontend zusammen.
 
 ## In Home Assistant installieren
 
-Die App wird nicht aus einem Repository geladen, sondern als **lokale App**
-direkt auf dem Gerät gebaut. Vorausgesetzt ist HAOS in der 64-Bit-Variante.
+Alles im Browser, ohne Dateizugriff auf den Pi. Vorausgesetzt ist HAOS in der
+64-Bit-Variante.
 
-1. Diesen Ordner nach `/addons/food_planner` auf dem Home-Assistant-Gerät
-   kopieren. Den Zugang dorthin liefert entweder die **Samba share**-App (Share
-   `addons`) oder **Advanced SSH & Web Terminal**.
-2. In Home Assistant unter *Einstellungen → Add-ons → Add-on Store* im
-   ⋮-Menü **Nach Updates suchen** wählen. Danach steht Food Planner unter
-   *Local add-ons*.
+1. *Einstellungen → Add-ons → Add-on Store*, im ⋮-Menü **Repositories**, und
+   dort die URL dieses Repositories eintragen.
+2. Die Liste neu laden. **Food Planner** steht jetzt als eigener Abschnitt im
+   Store.
 3. Installieren. Der erste Build dauert auf einem Raspberry Pi einige Minuten,
    weil das Image dort entsteht.
 4. Starten. Die App erscheint als Eintrag in der Seitenleiste.
+
+Home Assistant klont das Repository selbst, es muss also vom Pi aus erreichbar
+sein. Bei einem privaten Repository geht das nur mit Zugangsdaten in der URL —
+deshalb ist es öffentlich.
 
 Ein eigener Login fehlt bewusst: die App ist nur über Ingress erreichbar und
 erbt damit die Anmeldung von Home Assistant. Es ist kein Port nach außen
 geöffnet.
 
-Nach einer neuen Version: Ordner erneut kopieren, *Nach Updates suchen*,
-aktualisieren. `/data` bleibt dabei erhalten.
+Nach einer neuen Version: `version` in `food_planner/config.yaml` erhöhen und
+pushen. Home Assistant bietet die Aktualisierung dann von selbst an, `/data`
+bleibt erhalten.
