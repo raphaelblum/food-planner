@@ -2,6 +2,9 @@ node_modules/
 dist/
 .DS_Store
 
+# Lokale Entwicklungs-Datenbank; produktiv liegt sie in /data (WF-001).
+data/
+
 # Claude Code writes these per machine; `.claude/agents.md` is shared and stays tracked.
 .claude/.cc-writes/
 .claude/launch.json
