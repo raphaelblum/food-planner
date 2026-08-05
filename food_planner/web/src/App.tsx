@@ -11,17 +11,17 @@ import {
   type Unit,
 } from "./api.ts";
 
-type Filter = "alle" | "hauptgericht" | "fruehstueck" | "archiv";
+type Filter = "all" | "main" | "breakfast" | "archive";
 
 const FILTERS: [Filter, string][] = [
-  ["alle", "Alle"],
-  ["hauptgericht", "Hauptgerichte"],
-  ["fruehstueck", "Frühstück"],
-  ["archiv", "Archiv"],
+  ["all", "Alle"],
+  ["main", "Hauptgerichte"],
+  ["breakfast", "Frühstück"],
+  ["archive", "Archiv"],
 ];
 
 export function App() {
-  const [area, setArea] = useState<Area>("rezepte");
+  const [area, setArea] = useState<Area>("recipes");
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
@@ -29,8 +29,8 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>("alle");
-  // undefined = zu, null = neues Rezept, Recipe = bearbeiten
+  const [filter, setFilter] = useState<Filter>("all");
+  // undefined = closed, null = new recipe, Recipe = editing
   const [editing, setEditing] = useState<Recipe | null | undefined>(undefined);
   const [toast, setToast] = useState<string | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
@@ -52,7 +52,7 @@ export function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  /** Nach jedem Schreiben neu laden — die Zutatenliste ändert sich mit. */
+  /** Reload after every write — the ingredient list changes along with it. */
   const refresh = async () => {
     const [r, i] = await Promise.all([api.recipes(), api.ingredients()]);
     setRecipes(r);
@@ -60,9 +60,9 @@ export function App() {
   };
 
   const visible = recipes
-    .filter((r) => (filter === "archiv" ? r.archived : !r.archived))
+    .filter((r) => (filter === "archive" ? r.archived : !r.archived))
     .filter((r) =>
-      filter === "hauptgericht" || filter === "fruehstueck" ? r.type === filter : true,
+      filter === "main" || filter === "breakfast" ? r.type === filter : true,
     )
     .filter((r) => r.name.toLowerCase().includes(search.trim().toLowerCase()));
 
@@ -89,7 +89,7 @@ export function App() {
       overlay={
         editing !== undefined && (
           <RecipeEditor
-            key={editing?.id ?? "neu"}
+            key={editing?.id ?? "new"}
             recipe={editing}
             units={units}
             ingredients={ingredients}
@@ -147,7 +147,7 @@ export function App() {
           >
             <div className="recipe-main">
               <b>
-                {r.type === "fruehstueck" ? "🌅 " : ""}
+                {r.type === "breakfast" ? "🌅 " : ""}
                 {r.name}
               </b>
               <div className="badges">

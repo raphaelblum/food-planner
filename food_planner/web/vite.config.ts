@@ -1,8 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// base './' ist Pflicht: hinter dem HA-Ingress liegt die App unter einem
-// Pfad-Präfix, das erst zur Laufzeit feststeht (WF-001).
+// base './' is required: behind the HA ingress the app lives under a path
+// prefix that's only known at runtime (WF-001).
 export default defineConfig({
   root: __dirname,
   base: "./",

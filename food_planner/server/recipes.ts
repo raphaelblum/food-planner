@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export type RecipeType = "hauptgericht" | "fruehstueck";
+export type RecipeType = "main" | "breakfast";
 
 export interface IngredientInput {
   name: string;
@@ -24,7 +24,7 @@ export interface FieldError {
   message: string;
 }
 
-/** Ein Rezept mit allem, was die Liste und der Editor brauchen. */
+/** A recipe with everything the list and the editor need. */
 export interface Recipe {
   id: number;
   name: string;
@@ -44,7 +44,7 @@ export interface Recipe {
   }[];
 }
 
-// ---- Lesen ----
+// ---- Reading ----
 
 const RECIPE_COLUMNS = `
   id, name, type, servings, active_min AS activeMin, total_min AS totalMin,
@@ -53,7 +53,7 @@ const RECIPE_COLUMNS = `
 
 export function listRecipes(db: DatabaseSync): Recipe[] {
   const rows = db.prepare(`SELECT ${RECIPE_COLUMNS} FROM recipes ORDER BY name`).all();
-  const zutaten = db
+  const ingredientRows = db
     .prepare(
       `SELECT ri.recipe_id  AS recipeId,
               ri.ingredient_id AS ingredientId,
@@ -69,8 +69,8 @@ export function listRecipes(db: DatabaseSync): Recipe[] {
     .all();
 
   const byRecipe = new Map<number, Recipe["ingredients"]>();
-  for (const z of zutaten as unknown as ({ recipeId: number } & Recipe["ingredients"][number])[]) {
-    const { recipeId, ...rest } = z;
+  for (const row of ingredientRows as unknown as ({ recipeId: number } & Recipe["ingredients"][number])[]) {
+    const { recipeId, ...rest } = row;
     const list = byRecipe.get(recipeId) ?? [];
     list.push(rest);
     byRecipe.set(recipeId, list);
@@ -85,7 +85,7 @@ export function getRecipe(db: DatabaseSync, id: number): Recipe | undefined {
   return listRecipes(db).find((r) => r.id === id);
 }
 
-/** Zutaten mit Verwendungszahl — sortiert die Vorschläge im Autocomplete. */
+/** Ingredients with usage count — sorts the suggestions in the autocomplete. */
 export function listIngredients(db: DatabaseSync): {
   id: number;
   name: string;
@@ -103,11 +103,11 @@ export function listIngredients(db: DatabaseSync): {
     .all() as unknown as { id: number; name: string; category: string; usage: number }[];
 }
 
-// ---- Prüfen ----
+// ---- Validating ----
 
 /**
- * Dieselben Regeln, die der Editor anzeigt. Sie stehen hier, weil der Server
- * die letzte Instanz ist — die Oberfläche prüft nur, um früher zu meckern.
+ * The same rules the editor shows. They live here because the server is the
+ * final authority — the UI only validates to complain earlier.
  */
 export function validate(
   db: DatabaseSync,
@@ -126,7 +126,7 @@ export function validate(
     if (clash) errors.push({ field: "name", message: `„${name}" gibt es schon.` });
   }
 
-  if (input.type !== "hauptgericht" && input.type !== "fruehstueck") {
+  if (input.type !== "main" && input.type !== "breakfast") {
     errors.push({ field: "type", message: "Typ fehlt." });
   }
   if (!Number.isInteger(input.servings) || input.servings < 1) {
@@ -145,22 +145,22 @@ export function validate(
     });
   }
 
-  const zutaten = input.ingredients ?? [];
-  if (zutaten.length === 0) {
+  const ingredients = input.ingredients ?? [];
+  if (ingredients.length === 0) {
     errors.push({ field: "ingredients", message: "Mindestens eine Zutat." });
-  } else if (zutaten.some((z) => !z.name?.trim() || !(z.amount > 0) || !z.unitId)) {
+  } else if (ingredients.some((i) => !i.name?.trim() || !(i.amount > 0) || !i.unitId)) {
     errors.push({ field: "ingredients", message: "Eine Zutatenzeile ist unvollständig." });
   }
 
   return errors;
 }
 
-// ---- Schreiben ----
+// ---- Writing ----
 
 /**
- * Sucht die Zutat oder legt sie an. Der Editor fragt keine Kategorie ab, also
- * landen neue Zutaten in „Sonstiges" und werden dort einsortiert, wo die
- * Einkaufsliste sie braucht.
+ * Looks up the ingredient or creates it. The editor doesn't ask for a
+ * category, so new ingredients land in "Sonstiges" and get sorted in
+ * wherever the shopping list needs them.
  */
 function ensureIngredient(db: DatabaseSync, name: string): number {
   const clean = name.trim();
@@ -172,14 +172,14 @@ function ensureIngredient(db: DatabaseSync, name: string): number {
   return Number(res.lastInsertRowid);
 }
 
-function writeIngredients(db: DatabaseSync, recipeId: number, zutaten: IngredientInput[]): void {
+function writeIngredients(db: DatabaseSync, recipeId: number, ingredients: IngredientInput[]): void {
   db.prepare("DELETE FROM recipe_ingredients WHERE recipe_id = ?").run(recipeId);
   const insert = db.prepare(
     `INSERT INTO recipe_ingredients (recipe_id, ingredient_id, amount, unit_id, position)
      VALUES (?, ?, ?, ?, ?)`,
   );
-  zutaten.forEach((z, i) => {
-    insert.run(recipeId, ensureIngredient(db, z.name), z.amount, z.unitId, i);
+  ingredients.forEach((ingredient, i) => {
+    insert.run(recipeId, ensureIngredient(db, ingredient.name), ingredient.amount, ingredient.unitId, i);
   });
 }
 
@@ -233,8 +233,8 @@ export function setArchived(db: DatabaseSync, id: number, archived: boolean): Re
 }
 
 /**
- * Hartes Löschen ist laut SPEC nur für Fehleingaben erlaubt, also für Rezepte,
- * die noch nie in einem Plan standen. Alles andere wird archiviert.
+ * Hard deletion is only allowed for mis-entries per the SPEC, i.e. recipes
+ * that have never been in a plan. Everything else gets archived.
  */
 export function deleteRecipe(db: DatabaseSync, id: number): { ok: boolean; reason?: string } {
   const used = db

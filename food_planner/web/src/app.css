@@ -1,7 +1,7 @@
-/* Farben liegen in Variablen, damit die App im dunklen Home Assistant nicht
-   als helle Fläche heraussticht. Umgeschaltet wird über die Systemeinstellung
-   des Geräts — Home Assistant gibt sein eigenes Theme nicht an das
-   Ingress-Fenster weiter. */
+/* Colors live in variables so the app doesn't stick out as a bright surface
+   inside a dark Home Assistant. Switching happens via the device's system
+   setting — Home Assistant doesn't pass its own theme on to the ingress
+   window. */
 :root {
   --bg: #f4f5f7;
   --surface: #ffffff;
@@ -82,7 +82,7 @@ select {
   background: var(--surface);
 }
 
-/* ---- Gerüst ---- */
+/* ---- Shell ---- */
 
 .shell {
   height: 100%;
@@ -146,7 +146,7 @@ h1 {
   font-weight: 600;
 }
 
-/* ---- Liste ---- */
+/* ---- List ---- */
 
 .primary {
   border: 0;
@@ -232,17 +232,17 @@ h1 {
   color: var(--muted);
 }
 
-.badge.schnell {
+.badge.quick {
   background: var(--ok-bg);
   color: var(--ok-fg);
 }
 
-.badge.mittel {
+.badge.medium {
   background: var(--warn-bg);
   color: var(--warn-fg);
 }
 
-.badge.lang {
+.badge.long {
   background: var(--bad-bg);
   color: var(--bad-fg);
 }
@@ -452,17 +452,17 @@ h1 {
   background: var(--chip);
 }
 
-.cat.schnell {
+.cat.quick {
   background: var(--ok-bg);
   color: var(--ok-fg);
 }
 
-.cat.mittel {
+.cat.medium {
   background: var(--warn-bg);
   color: var(--warn-fg);
 }
 
-.cat.lang {
+.cat.long {
   background: var(--bad-bg);
   color: var(--bad-fg);
 }
@@ -473,8 +473,8 @@ h1 {
   margin-top: -8px;
 }
 
-/* Zutatenzeilen. Die Breiten stehen mit .row davor, weil .field input sonst
-   alles auf 100 % zieht. */
+/* Ingredient rows. The widths sit with .row ahead of it because .field input
+   would otherwise pull everything to 100%. */
 .rows {
   display: flex;
   flex-direction: column;
@@ -608,7 +608,7 @@ h1 {
   font-size: 14.5px;
 }
 
-/* ---- Desktop: aus der Tab-Leiste wird die Seitenleiste ---- */
+/* ---- Desktop: the tab bar becomes the sidebar ---- */
 
 @media (min-width: 900px) {
   .shell {

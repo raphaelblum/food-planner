@@ -1,15 +1,15 @@
-// Das Navigationsgerüst aus WF-005: drei Bereiche, am Handy als Tab-Leiste
-// unten, ab 900 px als Seitenleiste. Plan und Einkauf sind noch leer — sie
-// kommen mit dem Generator und der Einkaufsliste.
+// The navigation shell from WF-005: three areas, a tab bar at the bottom on
+// phones, a sidebar from 900 px up. Plan and shopping are still empty — they
+// come with the generator and the shopping list.
 import type { ReactNode } from "react";
 
-export type Area = "plan" | "einkauf" | "rezepte";
+export type Area = "plan" | "shopping" | "recipes";
 
 export function AppShell(props: {
   area: Area;
   onArea: (a: Area) => void;
   children: ReactNode;
-  /** Liegt über allem, auch über der Navigation (Editor-Seite). */
+  /** Sits above everything, including the navigation (editor page). */
   overlay?: ReactNode;
 }) {
   const { area, onArea, children, overlay } = props;
@@ -19,13 +19,13 @@ export function AppShell(props: {
         {area === "plan" && (
           <Placeholder title="Plan" text="Der Wochenplan-Generator kommt als Nächstes." />
         )}
-        {area === "einkauf" && (
+        {area === "shopping" && (
           <Placeholder
             title="Einkauf"
             text="Die Einkaufsliste entsteht, sobald ein Plan übernommen wird."
           />
         )}
-        {area === "rezepte" && children}
+        {area === "recipes" && children}
       </div>
 
       <nav className="shell-tabs">
@@ -33,11 +33,11 @@ export function AppShell(props: {
           <span aria-hidden>📋</span>
           <span>Plan</span>
         </button>
-        <button className={area === "einkauf" ? "on" : ""} onClick={() => onArea("einkauf")}>
+        <button className={area === "shopping" ? "on" : ""} onClick={() => onArea("shopping")}>
           <span aria-hidden>🛒</span>
           <span>Einkauf</span>
         </button>
-        <button className={area === "rezepte" ? "on" : ""} onClick={() => onArea("rezepte")}>
+        <button className={area === "recipes" ? "on" : ""} onClick={() => onArea("recipes")}>
           <span aria-hidden>📖</span>
           <span>Rezepte</span>
         </button>

@@ -31,9 +31,9 @@ const MIME: Record<string, string> = {
 };
 
 /**
- * Antwort mit Statuscode; 422 trägt die Feldfehler, die der Editor anzeigt.
- * Die Felder stehen ausgeschrieben da, weil Node TypeScript nur die Typen
- * entfernt und Parameter-Properties deshalb nicht übersetzen kann.
+ * Response with a status code; 422 carries the field errors the editor
+ * shows. The fields are spelled out because Node's TypeScript stripping
+ * only erases types and can't transpile parameter properties.
  */
 class HttpError extends Error {
   status: number;
@@ -61,8 +61,8 @@ const server = createServer(async (req, res) => {
     }
   }
 
-  // Alles andere ist das gebaute Frontend. Unbekannte Pfade bekommen die
-  // index.html, damit Client-Routing funktioniert.
+  // Everything else is the built frontend. Unknown paths get index.html so
+  // client-side routing works.
   const rel = normalize(url.pathname).replace(/^(\.\.[/\\])+/, "");
   const file = join(webRoot, rel === "/" ? "index.html" : rel);
   try {
@@ -145,7 +145,7 @@ async function readJson<T>(req: IncomingMessage): Promise<T> {
   try {
     return JSON.parse(Buffer.concat(chunks).toString("utf8")) as T;
   } catch {
-    throw new HttpError(400, { error: "kein gültiges JSON" });
+    throw new HttpError(400, { error: "invalid JSON" });
   }
 }
 
@@ -155,5 +155,5 @@ function send(res: ServerResponse, status: number, body: unknown): void {
 }
 
 server.listen(port, () => {
-  console.log(`Food Planner API auf http://localhost:${port} · DB ${dbPath}`);
+  console.log(`Food Planner API at http://localhost:${port} · DB ${dbPath}`);
 });

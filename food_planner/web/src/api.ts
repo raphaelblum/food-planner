@@ -1,7 +1,7 @@
-// Alle Pfade sind relativ, ohne führenden Schrägstrich: hinter dem
-// HA-Ingress liegt die App unter einem Präfix, das erst zur Laufzeit feststeht.
+// All paths are relative, without a leading slash: behind the HA ingress
+// the app lives under a prefix that's only known at runtime.
 
-export type RecipeType = "hauptgericht" | "fruehstueck";
+export type RecipeType = "main" | "breakfast";
 
 export interface Unit {
   id: number;
@@ -59,12 +59,12 @@ export interface Settings {
   total_medium_max: number;
 }
 
-/** Trägt die Feldfehler aus einer 422-Antwort weiter an den Editor. */
+/** Carries the field errors from a 422 response on to the editor. */
 export class ValidationError extends Error {
   errors: FieldError[];
 
   constructor(errors: FieldError[]) {
-    super("Validierung fehlgeschlagen");
+    super("validation failed");
     this.errors = errors;
   }
 }
@@ -100,12 +100,12 @@ export const api = {
     }),
 };
 
-export type TimeCategory = "schnell" | "mittel" | "lang";
+export type TimeCategory = "quick" | "medium" | "long";
 
 export function activeCategory(min: number, s: Settings): TimeCategory {
-  return min <= s.active_quick_max ? "schnell" : min <= s.active_medium_max ? "mittel" : "lang";
+  return min <= s.active_quick_max ? "quick" : min <= s.active_medium_max ? "medium" : "long";
 }
 
 export function totalCategory(min: number, s: Settings): TimeCategory {
-  return min <= s.total_quick_max ? "schnell" : min <= s.total_medium_max ? "mittel" : "lang";
+  return min <= s.total_quick_max ? "quick" : min <= s.total_medium_max ? "medium" : "long";
 }

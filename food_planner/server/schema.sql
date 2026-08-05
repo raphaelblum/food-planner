@@ -1,24 +1,24 @@
--- Schema für den Food Planner. Umsetzung von SPEC.md; die Kommentare hier
--- nennen nur, was die Spalte allein nicht verrät.
+-- Schema for the Food Planner. Implements SPEC.md; the comments here only
+-- state what the column alone doesn't reveal.
 
 PRAGMA foreign_keys = ON;
 
--- Zentral definierte, änderbare Werte: Zeit-Schwellwerte (SPEC „Zeit-Kategorien")
--- und die Stellschrauben der Rotation (WF-004).
+-- Centrally defined, adjustable values: time thresholds (SPEC "time
+-- categories") and the rotation knobs (WF-004).
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
 
--- Feste Auswahlliste, erweiterbar über eine Verwaltungsansicht.
+-- Fixed selection list, extendable via a management view.
 CREATE TABLE IF NOT EXISTS units (
   id       INTEGER PRIMARY KEY,
   name     TEXT NOT NULL UNIQUE,
   position INTEGER NOT NULL DEFAULT 0
 );
 
--- Zutaten sind Entitäten, damit „Tomate" über alle Rezepte dieselbe ist.
--- category ist die Supermarkt-Kategorie und sortiert die Einkaufsliste.
+-- Ingredients are entities so "Tomate" is the same one across all recipes.
+-- category is the supermarket category and sorts the shopping list.
 CREATE TABLE IF NOT EXISTS ingredients (
   id       INTEGER PRIMARY KEY,
   name     TEXT NOT NULL UNIQUE,
@@ -28,14 +28,14 @@ CREATE TABLE IF NOT EXISTS ingredients (
 CREATE TABLE IF NOT EXISTS recipes (
   id         INTEGER PRIMARY KEY,
   name       TEXT NOT NULL UNIQUE,
-  type       TEXT NOT NULL CHECK (type IN ('hauptgericht', 'fruehstueck')),
-  -- fix pro Rezept, es wird nie skaliert
+  type       TEXT NOT NULL CHECK (type IN ('main', 'breakfast')),
+  -- fixed per recipe, it is never scaled
   servings   INTEGER NOT NULL CHECK (servings >= 1),
   active_min INTEGER NOT NULL CHECK (active_min > 0),
   total_min  INTEGER NOT NULL CHECK (total_min >= active_min),
   link       TEXT,
   notes      TEXT,
-  -- archiviert = raus aus Rotation und Liste, aber weiter referenzierbar
+  -- archived = out of rotation and the list, but still referenceable
   archived   INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -52,12 +52,12 @@ CREATE TABLE IF NOT EXISTS recipe_ingredients (
 CREATE INDEX IF NOT EXISTS idx_recipe_ingredients_recipe
   ON recipe_ingredients(recipe_id);
 
--- Ein Plan je Kalenderwoche. Erneutes Übernehmen ersetzt ihn, und weil
--- plan_items, cook_events und shopping_items daran hängen, nimmt das Löschen
--- die Koch-Events derselben Woche automatisch zurück.
+-- One plan per calendar week. Re-applying replaces it, and because
+-- plan_items, cook_events, and shopping_items hang off it, deleting it
+-- automatically reverts the cook events of that same week.
 CREATE TABLE IF NOT EXISTS plans (
   id         INTEGER PRIMARY KEY,
-  week       TEXT NOT NULL UNIQUE, -- ISO-Woche, z. B. '2026-W32'
+  week       TEXT NOT NULL UNIQUE, -- ISO week, e.g. '2026-W32'
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -65,11 +65,11 @@ CREATE TABLE IF NOT EXISTS plan_items (
   id        INTEGER PRIMARY KEY,
   plan_id   INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
   recipe_id INTEGER NOT NULL REFERENCES recipes(id),
-  slot_type TEXT NOT NULL CHECK (slot_type IN ('hauptgericht', 'fruehstueck')),
+  slot_type TEXT NOT NULL CHECK (slot_type IN ('main', 'breakfast')),
   position  INTEGER NOT NULL DEFAULT 0
 );
 
--- Grundlage der Rotation: Gewicht = (Wochen seit letztem Kochen)².
+-- Basis of the rotation: weight = (weeks since last cooked)².
 CREATE TABLE IF NOT EXISTS cook_events (
   id        INTEGER PRIMARY KEY,
   recipe_id INTEGER NOT NULL REFERENCES recipes(id),
@@ -79,9 +79,9 @@ CREATE TABLE IF NOT EXISTS cook_events (
 
 CREATE INDEX IF NOT EXISTS idx_cook_events_recipe ON cook_events(recipe_id, week);
 
--- Eine Zeile je Position. count ist der Multiplikator aus dem Zählen
--- identischer Positionen — Mengen werden nie summiert oder umgerechnet.
--- Entweder ingredient_id (aus einem Rezept) oder manual_text („Klopapier").
+-- One row per line item. count is the multiplier from counting identical
+-- line items — amounts are never summed or converted.
+-- Either ingredient_id (from a recipe) or manual_text ("Klopapier").
 CREATE TABLE IF NOT EXISTS shopping_items (
   id            INTEGER PRIMARY KEY,
   plan_id       INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS shopping_items (
 
 CREATE INDEX IF NOT EXISTS idx_shopping_items_plan ON shopping_items(plan_id);
 
--- Herkunft einer Position („aus: Kürbisrisotto"), aufklappbar hinter dem ⋯-Menü.
+-- Origin of a line item ("from: Kürbisrisotto"), expandable behind the ⋯ menu.
 CREATE TABLE IF NOT EXISTS shopping_item_sources (
   id               INTEGER PRIMARY KEY,
   shopping_item_id INTEGER NOT NULL REFERENCES shopping_items(id) ON DELETE CASCADE,

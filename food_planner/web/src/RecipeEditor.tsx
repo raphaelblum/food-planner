@@ -1,6 +1,6 @@
-// Der Editor aus dem Verdikt zu WF-006: eigene Seite über der Liste,
-// Abbrechen/Speichern im Kopf, Zutaten als strukturierte Zeilen, Validierung
-// beim Speichern als Sammel-Banner plus rot am Feld.
+// The editor from the WF-006 verdict: its own page over the list, cancel/save
+// in the header, ingredients as structured rows, validation on save as a
+// collected banner plus red on the field.
 import { useEffect, useRef, useState } from "react";
 import {
   ValidationError,
@@ -22,15 +22,15 @@ interface Row {
 
 function toRows(recipe: Recipe | null): Row[] {
   if (!recipe) return [];
-  return recipe.ingredients.map((z) => ({
-    name: z.name,
-    amount: String(z.amount),
-    unitId: z.unitId,
+  return recipe.ingredients.map((ingredient) => ({
+    name: ingredient.name,
+    amount: String(ingredient.amount),
+    unitId: ingredient.unitId,
   }));
 }
 
 export function RecipeEditor(props: {
-  /** null = neues Rezept */
+  /** null = new recipe */
   recipe: Recipe | null;
   units: Unit[];
   ingredients: Ingredient[];
@@ -45,7 +45,7 @@ export function RecipeEditor(props: {
   const defaultUnit = units[0]?.id ?? 1;
 
   const [name, setName] = useState(recipe?.name ?? "");
-  const [type, setType] = useState(recipe?.type ?? "hauptgericht");
+  const [type, setType] = useState(recipe?.type ?? "main");
   const [servings, setServings] = useState(recipe?.servings ?? 4);
   const [activeMin, setActiveMin] = useState(recipe ? String(recipe.activeMin) : "");
   const [totalMin, setTotalMin] = useState(recipe ? String(recipe.totalMin) : "");
@@ -128,14 +128,14 @@ export function RecipeEditor(props: {
           <span>Typ</span>
           <div className="seg">
             <button
-              className={type === "hauptgericht" ? "on" : ""}
-              onClick={() => setType("hauptgericht")}
+              className={type === "main" ? "on" : ""}
+              onClick={() => setType("main")}
             >
               Hauptgericht
             </button>
             <button
-              className={type === "fruehstueck" ? "on" : ""}
-              onClick={() => setType("fruehstueck")}
+              className={type === "breakfast" ? "on" : ""}
+              onClick={() => setType("breakfast")}
             >
               Frühstück
             </button>

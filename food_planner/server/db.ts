@@ -5,21 +5,21 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-// Als Home-Assistant-App liegt die Datenbank in /data, weil nur dieser Pfad
-// die Add-on-Updates überlebt und in den HA-Backups landet (WF-001).
+// As a Home Assistant app, the database lives in /data because only that
+// path survives add-on updates and ends up in HA backups (WF-001).
 const dbPath =
   process.env.FOOD_PLANNER_DB ??
   (process.env.NODE_ENV === "production"
     ? "/data/food-planner.db"
     : join(here, "..", "data", "dev.db"));
 
-/** Startliste der SPEC; die Reihenfolge steuert das Einheiten-Dropdown. */
+/** Starting list from the SPEC; the order drives the unit dropdown. */
 const UNITS = [
   "g", "kg", "ml", "l", "Stück", "Dose",
   "Packung", "Glas", "Bund", "EL", "TL", "Prise",
 ];
 
-/** Startwerte der SPEC, hier damit sie ohne Code-Änderung anpassbar sind. */
+/** Starting values from the SPEC, kept here so they're adjustable without a code change. */
 const SETTINGS: Record<string, string> = {
   active_quick_max: "25",
   active_medium_max: "45",
@@ -38,7 +38,7 @@ export function openDb(): DatabaseSync {
   return db;
 }
 
-/** Legt an, was fehlt, und lässt Bestehendes in Ruhe — läuft bei jedem Start. */
+/** Creates what's missing and leaves existing rows alone — runs on every start. */
 function seed(db: DatabaseSync): void {
   const unit = db.prepare(
     "INSERT INTO units (name, position) VALUES (?, ?) ON CONFLICT(name) DO NOTHING",
