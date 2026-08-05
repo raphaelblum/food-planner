@@ -13,6 +13,13 @@ Eine **lokale Web-App auf Raspberry Pi + Home Assistant**, die jede Woche einen 
 
 ## Decisions so far
 
+Der Tech-Stack ist entschieden (Recherche 2026-08-05, Details in [WF-001](./wayfinder/WF-001-tech-stack.md)):
+
+- **Deployment:** lokale Home-Assistant-App (früher „Add-on") im `/addons`-Ordner mit Ingress. Ein Docker-Container neben HA ist auf Home Assistant OS *nicht* vorgesehen und macht die Installation offiziell unsupported.
+- **Stack:** Node.js 24 LTS (liefert API + gebautes Frontend aus), React + Vite mit `base: './'`, SQLite über `node:sqlite` in `/data`.
+- **Auth & Zugriff:** kommt über Ingress von HA — kein eigener Login. HA ist von außen über eine bestehende Cloudflare-Lösung erreichbar, damit die App automatisch mit; die Einkaufsliste funktioniert also auch im Supermarkt.
+- **Backup:** erledigt durch HA-Backups, die das `/data` der App einschließen. Offen bleibt nur, ein Backup-Ziel außerhalb des Pi zu konfigurieren.
+
 Die Produkt-Kern-Spec ist beschlossen (Grilling-Session 2026-08-05, Details in [SPEC.md](./SPEC.md)):
 
 - **Wochenplan:** N Hauptgerichte (N pro Generierung wählbar) + genau 1 Frühstück (So-Mealprep für Mo–Mi); ungeordnete Liste ohne Tageszuordnung.
@@ -24,10 +31,8 @@ Die Produkt-Kern-Spec ist beschlossen (Grilling-Session 2026-08-05, Details in [
 
 ## Fog of War — noch zu spezifizieren
 
-- **Tech-Stack Details:** Welche Frontend/Backend/DB-Technologien für Home Assistant Umgebung?
-- **HA Integration:** Addon Development vs. Docker Container vs. direkter Service?
 - **UI/UX Flows:** Exact Wireframes für Plan-Generator, Rezept-Editor, Einkaufslisten-Anzeige
-- **Datensicherung:** Backup-Strategie für Rezepte?
+- **Rezept-Import:** Bleibt manuelle Eingabe wirklich zumutbar für die ersten ~20 Rezepte, oder braucht es einen Copy-Paste-Import? (bewusst out of scope, aber ein Ersteinrichtungs-Thema)
 
 ## Out of scope
 
@@ -41,8 +46,8 @@ Die Produkt-Kern-Spec ist beschlossen (Grilling-Session 2026-08-05, Details in [
 
 ## Tickets
 
-- [WF-001: Tech-Stack für HA-Umgebung wählen](./wayfinder/WF-001-tech-stack.md) — `research`
-- [WF-002: Home Assistant Integration Strategy](./wayfinder/WF-002-ha-integration.md) — `research` (blockiert von WF-001)
+- [WF-001: Tech-Stack für HA-Umgebung wählen](./wayfinder/WF-001-tech-stack.md) — `research` ✅ resolved
+- [WF-002: Home Assistant Integration Strategy](./wayfinder/WF-002-ha-integration.md) — `research` ✅ resolved
 - [WF-003: Datenmodell & Datenbankschema](./wayfinder/WF-003-data-model.md) — `grilling` ✅ resolved (siehe [SPEC.md](./SPEC.md))
 - [WF-004: Rotations-Algorithmus detaillieren](./wayfinder/WF-004-rotation-algorithm.md) — `grilling` ✅ resolved (siehe [SPEC.md](./SPEC.md))
 - [WF-005: UI/UX Wireframes — Plan-Generator & Einkaufsliste](./wayfinder/WF-005-ui-wireframes.md) — `prototype` (blockiert von WF-003)
