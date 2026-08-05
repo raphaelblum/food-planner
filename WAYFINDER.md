@@ -44,13 +44,21 @@ Der Rezept-Editor steht (Prototyp 2026-08-05, Details in [WF-006](./wayfinder/WF
 - **Zutaten als strukturierte Zeilen** — Menge · Einheit · Name mit Autocomplete, das neue Zutaten direkt anlegt. Kein Freitext.
 - **Validierung beim Speichern**, als Sammel-Banner oben und rot am Feld.
 
+Der Rezept-Import kommt aus dem Cookidoo-Link (2026-08-05, Details in [SPEC.md](./SPEC.md)):
+
+- **Der Link ist das erste Feld** im Editor. Ist es ein Cookidoo-Link, holt der Server die öffentliche Rezeptseite und füllt Name, Portionen, beide Zeiten und die Zutaten — ohne Cookidoo-Abo und ohne Klick.
+- **Gefüllt wird nur, was leer ist**; eine schon gefüllte Zutatenliste wird erst auf Klick ersetzt. Damit kostet ein versehentlicher Import nichts.
+- **Unbekannte Einheiten wachsen in die Auswahlliste** (`Stängel`), statt dass die Menge verloren geht. Das weicht „feste Auswahlliste“ aus der Spec bewusst auf.
+- Damit ist die Fog-of-War-Frage nach dem Import beantwortet: kein Zeilen-Parser für Copy-Paste, sondern der Link, den die Rezepte ohnehin haben.
+
 ## Fog of War — noch zu spezifizieren
 
-- **Rezept-Import:** Bleibt manuelle Eingabe wirklich zumutbar für die ersten ~20 Rezepte, oder braucht es einen Copy-Paste-Import? (bewusst out of scope, aber ein Ersteinrichtungs-Thema). Der Zeilen-Parser aus Variante B von WF-006 wäre der Ausgangspunkt.
+- Nichts Offenes aus dem Rezept-Bereich. Als Nächstes stehen Plan-Generator und Einkaufsliste an, beide sind spezifiziert.
 
 ## Out of scope
 
-- Externe Rezept-APIs (z.B. Thermomix Online, AllRecipes) — nur manuelle Eingabe
+- Rezept-Import aus anderen Portalen als Cookidoo (AllRecipes, Chefkoch, Blogs) — dort ist die Zutatenliste nicht verlässlich strukturiert
+- Cookidoos Anleitungstexte und Thermomix-Schritte — die App bleibt ein Planer und verlinkt dafür
 - Mehrere Haushalte/Nutzer-Management — nur ein gemeinsames Konto
 - Nährwert-Tracking oder Diät-Logik
 - Social Features (teilen, bewerten mit anderen)

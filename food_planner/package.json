@@ -12,6 +12,7 @@
     "dev:web": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
     "start": "node --experimental-strip-types server/index.ts",
+    "test": "node --experimental-strip-types --test \"server/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

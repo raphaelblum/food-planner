@@ -1,12 +1,16 @@
 // The editor from the WF-006 verdict: its own page over the list, cancel/save
 // in the header, ingredients as structured rows, validation on save as a
-// collected banner plus red on the field.
+// collected banner plus red on the field. The link sits at the very top because
+// a Cookidoo link fills in half of the page by itself.
 import { useEffect, useRef, useState } from "react";
 import {
   ValidationError,
   activeCategory,
+  api,
+  isCookidooLink,
   totalCategory,
   type FieldError,
+  type ImportedRecipe,
   type Ingredient,
   type Recipe,
   type RecipeInput,
@@ -29,6 +33,31 @@ function toRows(recipe: Recipe | null): Row[] {
   }));
 }
 
+function importedRows(found: ImportedRecipe): Row[] {
+  return found.ingredients.map((ingredient) => ({
+    name: ingredient.name,
+    amount: ingredient.amount === null ? "" : String(ingredient.amount),
+    unitId: ingredient.unitId,
+  }));
+}
+
+/** What the import brought, as one line for the success message. */
+function importSummary(found: ImportedRecipe): string {
+  const parts = [`${found.ingredients.length} Zutaten`];
+  if (found.servings) parts.push(`${found.servings} Portionen`);
+  if (found.totalMin) parts.push(`${found.activeMin ?? "?"}/${found.totalMin} min`);
+  return parts.join(" · ");
+}
+
+type ImportState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "done"; found: ImportedRecipe }
+  | { status: "failed"; message: string };
+
+/** Idle time after the last keystroke before the link is fetched. */
+const IMPORT_DELAY = 700;
+
 export function RecipeEditor(props: {
   /** null = new recipe */
   recipe: Recipe | null;
@@ -39,8 +68,11 @@ export function RecipeEditor(props: {
   onSaved: (r: Recipe, created: boolean) => void;
   onArchive: (r: Recipe) => void;
   save: (input: RecipeInput) => Promise<Recipe>;
+  /** An import can add units, and then the dropdowns need to know. */
+  onUnits: (units: Unit[]) => void;
 }) {
-  const { recipe, units, ingredients, settings, onCancel, onSaved, onArchive, save } = props;
+  const { recipe, units, ingredients, settings, onCancel, onSaved, onArchive, save, onUnits } =
+    props;
   const isNew = recipe === null;
   const defaultUnit = units[0]?.id ?? 1;
 
@@ -50,14 +82,71 @@ export function RecipeEditor(props: {
   const [activeMin, setActiveMin] = useState(recipe ? String(recipe.activeMin) : "");
   const [totalMin, setTotalMin] = useState(recipe ? String(recipe.totalMin) : "");
   const [rows, setRows] = useState<Row[]>(toRows(recipe));
-  const [more, setMore] = useState(Boolean(recipe?.link || recipe?.notes));
+  const [more, setMore] = useState(Boolean(recipe?.notes));
   const [link, setLink] = useState(recipe?.link ?? "");
   const [notes, setNotes] = useState(recipe?.notes ?? "");
   const [errors, setErrors] = useState<FieldError[]>([]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
+  const [cookidoo, setCookidoo] = useState<ImportState>({ status: "idle" });
+  /** Ingredients the import brought but didn't dare overwrite with. */
+  const [pending, setPending] = useState(false);
+  // Fetching only makes sense once per link. Starts on the saved link so
+  // opening an existing recipe doesn't fetch it all over again.
+  const fetched = useRef(recipe?.link ?? "");
+  const servingsSet = useRef(false);
+  // The import runs after a delay, by which time the closure over rows would be
+  // stale — this always holds the current ones.
+  const rowsNow = useRef(rows);
+  useEffect(() => {
+    rowsNow.current = rows;
+  }, [rows]);
+
   const errorFor = (field: string) => errors.find((e) => e.field === field);
+
+  /** Hand-picked servings survive a later import. */
+  const setPortions = (count: number): void => {
+    servingsSet.current = true;
+    setServings(count);
+  };
+
+  /**
+   * Fills what is still empty and leaves everything typed alone. Ingredients
+   * are the exception: overwriting a list that already has rows takes a click,
+   * which the success message offers.
+   */
+  const apply = (fresh: ImportedRecipe): void => {
+    setName((current) => current.trim() || fresh.name);
+    setActiveMin((current) => current || (fresh.activeMin ? String(fresh.activeMin) : ""));
+    setTotalMin((current) => current || (fresh.totalMin ? String(fresh.totalMin) : ""));
+    if (!servingsSet.current && fresh.servings) setServings(fresh.servings);
+
+    const filled = rowsNow.current.length > 0;
+    if (!filled) setRows(importedRows(fresh));
+    setPending(filled && fresh.ingredients.length > 0);
+  };
+
+  const runImport = async (url: string): Promise<void> => {
+    fetched.current = url;
+    setCookidoo({ status: "loading" });
+    try {
+      const result = await api.importCookidoo(url);
+      onUnits(result.units);
+      setCookidoo({ status: "done", found: result.recipe });
+      apply(result.recipe);
+    } catch (err) {
+      setCookidoo({ status: "failed", message: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  // A pasted Cookidoo link fetches itself, a moment after typing stops.
+  useEffect(() => {
+    const url = link.trim();
+    if (!isCookidooLink(url) || url === fetched.current) return;
+    const timer = setTimeout(() => void runImport(url), IMPORT_DELAY);
+    return () => clearTimeout(timer);
+  }, [link]);
 
   const submit = async () => {
     setBusy(true);
@@ -112,13 +201,61 @@ export function RecipeEditor(props: {
         )}
         {failed && <div className="banner">Speichern fehlgeschlagen: {failed}</div>}
 
+        <div className="field">
+          <span>Link zum Rezept</span>
+          <div className="link-row">
+            <input
+              value={link}
+              placeholder="https://cookidoo.at/recipes/recipe/de-AT/…"
+              inputMode="url"
+              autoFocus={isNew}
+              onChange={(e) => setLink(e.target.value)}
+            />
+            <button
+              className="fetch"
+              disabled={!isCookidooLink(link) || cookidoo.status === "loading"}
+              onClick={() => void runImport(link.trim())}
+            >
+              {cookidoo.status === "loading"
+                ? "…"
+                : cookidoo.status === "done"
+                  ? "Neu holen"
+                  : "Holen"}
+            </button>
+          </div>
+          <div className="hint">
+            Cookidoo-Link einfügen — Zutaten, Zeiten und Portionen füllen sich selbst.
+          </div>
+          {cookidoo.status === "loading" && <div className="note">Zutaten werden geholt …</div>}
+          {cookidoo.status === "failed" && (
+            <div className="banner">Import fehlgeschlagen: {cookidoo.message}</div>
+          )}
+          {cookidoo.status === "done" && (
+            <div className="note">
+              <span>
+                Aus Cookidoo: {importSummary(cookidoo.found)}
+                {pending ? " gefunden." : " übernommen."}
+              </span>
+              {pending && (
+                <button
+                  onClick={() => {
+                    setRows(importedRows(cookidoo.found));
+                    setPending(false);
+                  }}
+                >
+                  Zutaten ersetzen
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
         <label className="field">
           <span>Name</span>
           <input
             className={errorFor("name") ? "bad" : ""}
             value={name}
             placeholder="z. B. Ofen-Gnocchi"
-            autoFocus={isNew}
             onChange={(e) => setName(e.target.value)}
           />
           {errorFor("name") && <em>{errorFor("name")!.message}</em>}
@@ -145,9 +282,9 @@ export function RecipeEditor(props: {
         <div className="field">
           <span>Portionen</span>
           <div className="stepper">
-            <button onClick={() => setServings(Math.max(1, servings - 1))}>−</button>
+            <button onClick={() => setPortions(Math.max(1, servings - 1))}>−</button>
             <b>{servings}</b>
-            <button onClick={() => setServings(servings + 1)}>＋</button>
+            <button onClick={() => setPortions(servings + 1)}>＋</button>
           </div>
         </div>
 
@@ -220,28 +357,18 @@ export function RecipeEditor(props: {
 
         {!more ? (
           <button className="more" onClick={() => setMore(true)}>
-            ＋ Link und Notizen
+            ＋ Notizen
           </button>
         ) : (
-          <>
-            <label className="field">
-              <span>Link (optional)</span>
-              <input
-                value={link}
-                placeholder="https://cookidoo.de/…"
-                onChange={(e) => setLink(e.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>Notizen (optional)</span>
-              <textarea
-                rows={3}
-                value={notes}
-                placeholder="z. B. weniger Salz"
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </label>
-          </>
+          <label className="field">
+            <span>Notizen (optional)</span>
+            <textarea
+              rows={3}
+              value={notes}
+              placeholder="z. B. weniger Salz"
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </label>
         )}
 
         {recipe && (

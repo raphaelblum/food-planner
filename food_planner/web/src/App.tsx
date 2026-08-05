@@ -94,6 +94,7 @@ export function App() {
             units={units}
             ingredients={ingredients}
             settings={settings}
+            onUnits={setUnits}
             onCancel={() => setEditing(undefined)}
             save={(input) => (editing ? api.update(editing.id, input) : api.create(input))}
             onSaved={async (saved, created) => {

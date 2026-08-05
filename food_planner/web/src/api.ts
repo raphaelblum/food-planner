@@ -52,6 +52,21 @@ export interface FieldError {
   message: string;
 }
 
+/** A recipe read off a Cookidoo page — everything the editor can prefill. */
+export interface ImportedRecipe {
+  name: string;
+  servings: number | null;
+  activeMin: number | null;
+  totalMin: number | null;
+  ingredients: { name: string; amount: number | null; unitId: number; unit: string }[];
+}
+
+export interface CookidooImport {
+  recipe: ImportedRecipe;
+  /** The unit list after the import, which may have added units of its own. */
+  units: Unit[];
+}
+
 export interface Settings {
   active_quick_max: number;
   active_medium_max: number;
@@ -98,7 +113,25 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ archived }),
     }),
+  importCookidoo: (url: string) =>
+    request<CookidooImport>("api/import/cookidoo", {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    }),
 };
+
+/**
+ * Whether pasting this link is worth a fetch. The server checks the host again
+ * — this is only here so the editor doesn't call the API for a blog link.
+ */
+export function isCookidooLink(raw: string): boolean {
+  try {
+    const url = new URL(raw.trim());
+    return /^(?:www\.)?cookidoo\.(?:international|[a-z]{2,3}(?:\.[a-z]{2,3})?)$/.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
 
 export type TimeCategory = "quick" | "medium" | "long";
 
