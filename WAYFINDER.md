@@ -8,14 +8,14 @@ Eine **lokale Web-App auf Raspberry Pi + Home Assistant**, die jede Woche einen 
 
 - **Domain:** Food Planning & Meal Rotation
 - **Constraints:** Nur lokales Netzwerk, Raspberry Pi + Home Assistant, keine Auth, 2 Benutzer
-- **Tech Preferences:** Raspberries Pi Addon oder Docker auf Home Assistant bevorzugt
+- **Tech Preferences:** Raspberry Pi App oder Docker auf Home Assistant bevorzugt
 - **Benutzer:** Raphael + Freundin (gemeinsames Rezept-Inventory)
 
 ## Decisions so far
 
 Der Tech-Stack ist entschieden (Recherche 2026-08-05, Details in [WF-001](./wayfinder/WF-001-tech-stack.md)):
 
-- **Deployment:** lokale Home-Assistant-App (früher „Add-on") im `/addons`-Ordner mit Ingress. Ein Docker-Container neben HA ist auf Home Assistant OS *nicht* vorgesehen und macht die Installation offiziell unsupported.
+- **Deployment:** lokale Home-Assistant-App im `/addons`-Ordner mit Ingress. Ein Docker-Container neben HA ist auf Home Assistant OS *nicht* vorgesehen und macht die Installation offiziell unsupported.
 - **Stack:** Node.js 24 LTS (liefert API + gebautes Frontend aus), React + Vite mit `base: './'`, SQLite über `node:sqlite` in `/data`.
 - **Auth & Zugriff:** kommt über Ingress von HA — kein eigener Login. HA ist von außen über eine bestehende Cloudflare-Lösung erreichbar, damit die App automatisch mit; die Einkaufsliste funktioniert also auch im Supermarkt.
 - **Backup:** erledigt durch HA-Backups, die das `/data` der App einschließen. Offen bleibt nur, ein Backup-Ziel außerhalb des Pi zu konfigurieren.

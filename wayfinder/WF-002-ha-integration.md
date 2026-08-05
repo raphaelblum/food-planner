@@ -57,7 +57,7 @@ zusätzliche Konfiguration. Ein `ports:`-Mapping ins LAN ist damit hinfällig.
 
 Optionen:
 1. **Docker Container neben HA** — separate App, über Netzwerk zugänglich
-2. **Home Assistant Addon** — native Integration, komplexer Entwicklungs-Setup
+2. **Home Assistant App** — native Integration, komplexer Entwicklungs-Setup
 3. **HA Frontend Card** — App als Card inside Home Assistant UI
 4. **REST API zu HA** — App ist standalone, spricht mit HA-API (falls nötig)
 

@@ -9,7 +9,7 @@ ist, in [WAYFINDER.md](./WAYFINDER.md) und den Tickets unter `wayfinder/`.
 
 ## Aufbau
 
-Dieses Repository ist ein **Add-on-Repository**: `repository.yaml` an der Wurzel
+Dieses Repository ist ein **App-Repository**: `repository.yaml` an der Wurzel
 meldet es bei Home Assistant an, die App selbst liegt in `food_planner/`. Der
 Zuschnitt kommt daher, dass Home Assistant jede App mit ihrem eigenen Ordner als
 Docker-Kontext baut — alles, was ins Image soll, muss darin liegen.
@@ -24,7 +24,7 @@ Docker-Kontext baut — alles, was ins Image soll, muss darin liegen.
 | `SPEC.md`, `wayfinder/` | Fachliche Spezifikation und Entscheidungen, nicht Teil des Images |
 
 Die Datenbank liegt produktiv in `/data/food-planner.db`. Nur dieser Pfad
-übersteht Add-on-Updates und landet in den Home-Assistant-Backups.
+übersteht App-Updates und landet in den Home-Assistant-Backups.
 
 ## Entwickeln
 
@@ -48,10 +48,10 @@ typecheck` prüft Server und Frontend zusammen.
 Alles im Browser, ohne Dateizugriff auf den Pi. Vorausgesetzt ist HAOS in der
 64-Bit-Variante.
 
-1. *Einstellungen → Add-ons → Add-on Store*, im ⋮-Menü **Repositories**, und
-   dort die URL dieses Repositories eintragen.
-2. Die Liste neu laden. **Food Planner** steht jetzt als eigener Abschnitt im
-   Store.
+1. *Einstellungen → Apps*, dann **App installieren**, im ⋮-Menü
+   **Repositories**, und dort die URL dieses Repositories eintragen.
+2. Die Liste neu laden. **Food Planner** steht jetzt als eigener Abschnitt in
+   der Liste.
 3. Installieren. Der erste Build dauert auf einem Raspberry Pi einige Minuten,
    weil das Image dort entsteht.
 4. Starten. Die App erscheint als Eintrag in der Seitenleiste.
