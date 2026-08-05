@@ -2,9 +2,19 @@
 ticket_id: WF-004
 title: Rotations-Algorithmus detaillieren
 type: grilling
-status: open
+status: resolved
 blocked_by: [WF-003]
 ---
+
+## Resolution (2026-08-05)
+
+Vollständig festgelegt in [SPEC.md](../SPEC.md), Abschnitt „Auswahl-Algorithmus“:
+
+- **Scoring:** gewichteter Zufall, Gewicht = `min(wochen_seit_letztem_kochen, 12)²`; harte Sperre für die letzten 2 Wochen.
+- **Plan-Generierung:** pro Slot optionale Filter auf Arbeitszeit- UND Gesamtzeit-Kategorie (Default egal); Ziehung ohne Zurücklegen; Frühstück gleiche Logik auf eigenem Pool ohne Filter.
+- **Neue Rezepte:** neutrales Gewicht wie 4 Wochen (16), keine Obergrenze pro Plan.
+- **Wenig Daten / kleiner Pool:** Fallback = am längsten nicht gekochtes passendes Rezept; die 2-Wochen-Sperre fällt als letztes.
+- **Entwurf-Flow:** Neu-würfeln pro Slot, manuelles Ersetzen (darf Sperre ignorieren), explizite Plan-Übernahme = gekocht.
 
 ## Question
 

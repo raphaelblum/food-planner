@@ -2,10 +2,22 @@
 ticket_id: WF-003
 title: Datenmodell & Datenbankschema
 type: grilling
-status: open
-blocked_by: [WF-001]
+status: resolved
+blocked_by: []
 blocks: [WF-004, WF-005, WF-006]
 ---
+
+## Resolution (2026-08-05)
+
+Fachlich vollständig beantwortet in [SPEC.md](../SPEC.md). Kernpunkte:
+
+- **Recipe:** Name, Typ (Hauptgericht/Frühstück), fixe Portionen (keine Skalierung), aktive Arbeitszeit + Gesamtzeit in Minuten (beide auto-kategorisiert), Link (optional), Notizen (optional). Kein Anleitungstext, kein Foto. Archivieren statt Löschen.
+- **Ingredients:** eigene Entität, M:N zu Rezepten mit Menge + Einheit; Einheiten als feste, erweiterbare Auswahlliste.
+- **Rotation History:** Koch-Events (Rezept + Woche) entstehen bei Plan-Übernahme, bleiben dauerhaft; erneute Übernahme derselben Woche ersetzt Plan + Events.
+- **Weekly Plan:** alle Pläne bleiben gespeichert, UI zeigt primär den aktuellen.
+- **Notizen:** ja. **Inventar:** nein (bewusst entschieden).
+
+Die Blockierung durch WF-001 wurde aufgehoben: das fachliche Modell ist stack-agnostisch. Das konkrete DB-Schema entsteht mit WF-001.
 
 ## Question
 
