@@ -2,7 +2,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFile } from "node:fs/promises";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDb, dbPath } from "./db.ts";
+import { openDb, dbPath, listUnits } from "./db.ts";
+import { importCookidoo } from "./cookidoo.ts";
+import { HttpError } from "./http.ts";
 import {
   createRecipe,
   deleteRecipe,
@@ -29,22 +31,6 @@ const MIME: Record<string, string> = {
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
 };
-
-/**
- * Response with a status code; 422 carries the field errors the editor
- * shows. The fields are spelled out because Node's TypeScript stripping
- * only erases types and can't transpile parameter properties.
- */
-class HttpError extends Error {
-  status: number;
-  payload: unknown;
-
-  constructor(status: number, payload: unknown) {
-    super(`HTTP ${status}`);
-    this.status = status;
-    this.payload = payload;
-  }
-}
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -88,7 +74,7 @@ async function handleApi(req: IncomingMessage, pathname: string): Promise<unknow
       case "/api/health":
         return { ok: true, db: dbPath };
       case "/api/units":
-        return db.prepare("SELECT id, name FROM units ORDER BY position").all();
+        return listUnits(db);
       case "/api/settings":
         return Object.fromEntries(
           db
@@ -101,6 +87,11 @@ async function handleApi(req: IncomingMessage, pathname: string): Promise<unknow
       case "/api/recipes":
         return listRecipes(db);
     }
+  }
+
+  if (pathname === "/api/import/cookidoo" && method === "POST") {
+    const { url } = await readJson<{ url: string }>(req);
+    return importCookidoo(db, url ?? "");
   }
 
   if (pathname === "/api/recipes" && method === "POST") {

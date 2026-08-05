@@ -41,7 +41,12 @@ weiterreicht. Die Entwicklungs-Datenbank liegt in `data/dev.db` und ist
 ignoriert — sie darf jederzeit gelöscht werden.
 
 Einzeln geht auch `npm run dev:server` und `npm run dev:web`. `npm run
-typecheck` prüft Server und Frontend zusammen.
+typecheck` prüft Server und Frontend zusammen, `npm test` fährt die Tests des
+Servers.
+
+Der Cookidoo-Import holt die Seite vom Server aus, nicht aus dem Browser. Er
+braucht also einen Netzzugang vom Pi nach draußen; hinter einem Proxy startet
+Node mit `--use-env-proxy`.
 
 ## In Home Assistant installieren
 

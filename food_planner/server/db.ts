@@ -30,6 +30,36 @@ const SETTINGS: Record<string, string> = {
   rotation_never_cooked_weeks: "4",
 };
 
+export interface Unit {
+  id: number;
+  name: string;
+}
+
+export function listUnits(db: DatabaseSync): Unit[] {
+  return db
+    .prepare("SELECT id, name FROM units ORDER BY position")
+    .all() as unknown as Unit[];
+}
+
+/**
+ * Looks up the unit or appends it to the list. The list is a maintained
+ * selection (SPEC), so this is deliberately the only way it grows: an import
+ * that meets "Stängel" adds it once instead of dropping the amount.
+ */
+export function ensureUnit(db: DatabaseSync, name: string): number {
+  const clean = name.trim();
+  const found = db.prepare("SELECT id FROM units WHERE lower(name) = lower(?)").get(clean) as
+    | { id: number }
+    | undefined;
+  if (found) return found.id;
+
+  const { next } = db
+    .prepare("SELECT COALESCE(MAX(position), 0) + 1 AS next FROM units")
+    .get() as { next: number };
+  const res = db.prepare("INSERT INTO units (name, position) VALUES (?, ?)").run(clean, next);
+  return Number(res.lastInsertRowid);
+}
+
 export function openDb(): DatabaseSync {
   mkdirSync(dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);

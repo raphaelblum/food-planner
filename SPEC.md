@@ -51,7 +51,37 @@ Schwellwerte sind zentral definiert und änderbar; Startwerte:
   „Tomate“ über alle Rezepte hinweg garantiert dieselbe Zutat.
 - **Einheiten sind eine feste Auswahlliste** (kein Freitext), erweiterbar über
   eine simple Verwaltungsansicht. Startliste: `g`, `kg`, `ml`, `l`, `Stück`,
-  `Dose`, `Packung`, `Glas`, `Bund`, `EL`, `TL`, `Prise`.
+  `Dose`, `Packung`, `Glas`, `Bund`, `EL`, `TL`, `Prise`. Der Cookidoo-Import
+  hängt eine unbekannte Einheit ebenfalls an (siehe unten).
+
+### Import aus einem Cookidoo-Link
+
+Der Link steht als **erstes Feld** im Rezept-Editor, weil er die halbe Eingabe
+erledigt. Erkennt die App darin einen Cookidoo-Link, holt sie die Seite und
+füllt Name, Portionen, beide Zeiten und die Zutaten. Das passiert von selbst,
+kurz nach dem Einfügen; ein „Holen“ daneben wiederholt es.
+
+- **Gefüllt wird nur, was leer ist.** Ein selbst gesetzter Wert bleibt stehen.
+  Stehen schon Zutaten in der Liste, ersetzt der Import sie nicht von selbst,
+  sondern bietet „Zutaten ersetzen“ an.
+- **Quelle** ist die Zutatenliste der öffentlichen Rezeptseite; ein Cookidoo-
+  Abo ist nicht nötig. Die Anleitung wird nicht gelesen — die App bleibt ein
+  Planer und verweist dafür auf den Link.
+- **Mengen** werden in Zahl und Einheit getrennt (`½ TL` → 0,5 TL). Eine
+  Spanne (`1–2 EL`) zählt als ihre Untergrenze, eine Zutat ohne Einheit als
+  `Stück`.
+- **Einheiten** werden auf eine Schreibweise gebracht (`Prisen` → `Prise`).
+  Kennt die App eine Einheit nicht, hängt sie sie an die Auswahlliste an,
+  statt die Menge zu verlieren — so kommt `Stängel` beim ersten Rezept mit
+  Petersilie dazu.
+- **Zeiten:** Cookidoos „Vorbereitung“ wird zur Arbeitszeit, die Gesamtzeit zur
+  Gesamtzeit. Das ist eine Schätzung, die im Editor sichtbar und änderbar
+  bleibt.
+- **Fehlschläge** (kein Cookidoo-Link, Rezept gelöscht, kein Netz) stehen als
+  Meldung am Feld; der Editor bleibt normal benutzbar.
+
+Andere Rezeptportale bleiben außerhalb: sie liefern keine so verlässliche
+Zutatenliste, und der Pool wächst nun einmal aus Cookidoo.
 
 ### Archivieren statt Löschen
 
@@ -161,6 +191,6 @@ dort):
 - Tageszuordnung der Gerichte
 - Anleitungstexte und Fotos
 - Vorrats-Inventar
-- Nährwert-Tracking, Auth, externe Rezept-APIs, Mobile Apps (siehe
-  WAYFINDER.md „Out of scope“)
+- Nährwert-Tracking, Auth, Mobile Apps und Rezept-Import aus anderen Portalen
+  als Cookidoo (siehe WAYFINDER.md „Out of scope“)
 - Tech-Stack, Deployment, Backup (WF-001, WF-002, offen)

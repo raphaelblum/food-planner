@@ -373,6 +373,51 @@ h1 {
   border-color: var(--danger);
 }
 
+/* ---- Link and Cookidoo import ---- */
+
+.link-row {
+  display: flex;
+  gap: 6px;
+}
+
+.fetch {
+  flex: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--accent);
+  border-radius: 10px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fetch:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+
+.note button {
+  flex: none;
+  border: 1px solid currentcolor;
+  background: none;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
 .seg {
   display: flex;
   border: 1px solid var(--border);
@@ -471,6 +516,12 @@ h1 {
   font-size: 12.5px;
   color: var(--muted);
   margin-top: -8px;
+}
+
+/* Inside a field the gap is already right — the pull-up is for hints that
+   follow a block of their own, like the two time fields. */
+.field > .hint {
+  margin-top: 0;
 }
 
 /* Ingredient rows. The widths sit with .row ahead of it because .field input
