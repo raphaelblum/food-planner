@@ -1,0 +1,8 @@
+node_modules
+web/dist
+data
+prototype
+wayfinder
+.git
+.claude
+*.md
