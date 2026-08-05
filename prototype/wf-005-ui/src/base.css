@@ -1,0 +1,112 @@
+/* Basis-Reset + nachgebauter HA-Ingress-Rahmen. Nicht Teil des Designs. */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #e8e8e8;
+  color: #1c1c1c;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+input {
+  font: inherit;
+}
+
+/* Handy-Rahmen: auf dem Desktop wird die App in einer 390px-Spalte gezeigt,
+   damit man mobil beurteilt. Am echten Handy füllt sie den Screen. */
+.phone {
+  max-width: 420px;
+  margin: 0 auto;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #fafafa;
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.18);
+}
+
+/* Variante A demonstriert Desktop-Responsive: ab 900px volle Breite */
+@media (min-width: 900px) {
+  .phone.wide {
+    max-width: none;
+    box-shadow: none;
+  }
+}
+
+/* Fake-HA-Header (Ingress-Panel in der Companion-App) */
+.ha-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: #101e24;
+  color: #fff;
+  font-size: 15px;
+}
+
+.ha-bar .menu {
+  font-size: 19px;
+  opacity: 0.85;
+}
+
+.ha-bar .title {
+  font-weight: 600;
+}
+
+.app-area {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Floating-Variant-Switcher — bewusst fremdartig, gehört nicht zum Design */
+.proto-switcher {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 72px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #7b2ff7;
+  color: #fff;
+  border-radius: 999px;
+  padding: 4px 6px;
+  font-size: 12.5px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.proto-switcher button {
+  border: 0;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 13px;
+}
+
+.proto-switcher .label {
+  padding: 0 8px;
+  white-space: nowrap;
+  font-weight: 600;
+}
