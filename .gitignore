@@ -4,4 +4,5 @@ dist/
 
 # Claude Code writes these per machine; `.claude/agents.md` is shared and stays tracked.
 .claude/.cc-writes/
+.claude/launch.json
 .claude/settings.local.json
