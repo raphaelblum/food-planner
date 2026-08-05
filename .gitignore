@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.DS_Store
+
+# Claude Code writes these per machine; `.claude/agents.md` is shared and stays tracked.
+.claude/.cc-writes/
+.claude/settings.local.json
