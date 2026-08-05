@@ -139,7 +139,8 @@ Rezepte pro Plan).
 
 ## Oberfläche
 
-Entschieden im Prototyp zu WF-005 (Details und Begründung dort):
+Entschieden in den Prototypen zu WF-005 und WF-006 (Details und Begründung
+dort):
 
 - Drei Bereiche — **Plan, Einkauf, Rezepte**. Am Handy als Tab-Leiste unten, am
   Desktop ab 900 px als Seitenleiste; dieselbe Struktur, eine Media Query.
@@ -148,6 +149,11 @@ Entschieden im Prototyp zu WF-005 (Details und Begründung dort):
 - Die Einkaufsliste ist auf **einhändige Bedienung im Supermarkt** ausgelegt:
   ganze Zeile abhaken, Streichen und Herkunft hinter einem ⋯-Menü,
   Kategorie-Überschriften, Zähler, druckbar.
+- Der Rezept-Editor ist eine **eigene Seite** über der Rezeptliste, kein
+  Overlay. Zutaten werden als strukturierte Zeilen erfasst (Menge · Einheit ·
+  Name mit Autocomplete, das neue Zutaten anlegt); die Zeit-Kategorie steht
+  live unter dem Minutenfeld. Validiert wird beim Speichern, angezeigt als
+  Sammel-Banner und am Feld.
 
 ## Bewusst außerhalb dieser Spec
 

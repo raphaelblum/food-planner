@@ -37,10 +37,16 @@ Der UI-Flow für Plan-Generator und Einkaufsliste steht (Prototyp 2026-08-05, De
 - **Einkaufsliste:** für den Supermarkt gebaut — ganze Zeile abhaken, Streichen und Herkunft hinter einem ⋯-Menü, Kategorie-Überschriften, Zähler, druckbar. Hell oder dunkel ist noch offen.
 - Die drei Prototyp-Varianten liegen auf dem Branch `prototype/wf-005-ui`, nicht auf `main`.
 
+Der Rezept-Editor steht (Prototyp 2026-08-05, Details in [WF-006](./wayfinder/WF-006-recipe-editor.md)):
+
+- **Eigene Seite statt Overlay**, erreichbar über „＋ Neu" bzw. einen Tap auf die Rezeptzeile; `Abbrechen`/`Speichern` im Kopf, „Archivieren" am Seitenende.
+- **Felder in fester Reihenfolge:** Name, Typ, Portionen, Arbeits- und Gesamtzeit (Kategorie erscheint live unter dem Feld), Zutaten; Link und Notizen eingeklappt.
+- **Zutaten als strukturierte Zeilen** — Menge · Einheit · Name mit Autocomplete, das neue Zutaten direkt anlegt. Kein Freitext.
+- **Validierung beim Speichern**, als Sammel-Banner oben und rot am Feld.
+
 ## Fog of War — noch zu spezifizieren
 
-- **Rezept-Editor:** Wireframes für Anlegen und Bearbeiten von Rezepten (WF-006)
-- **Rezept-Import:** Bleibt manuelle Eingabe wirklich zumutbar für die ersten ~20 Rezepte, oder braucht es einen Copy-Paste-Import? (bewusst out of scope, aber ein Ersteinrichtungs-Thema)
+- **Rezept-Import:** Bleibt manuelle Eingabe wirklich zumutbar für die ersten ~20 Rezepte, oder braucht es einen Copy-Paste-Import? (bewusst out of scope, aber ein Ersteinrichtungs-Thema). Der Zeilen-Parser aus Variante B von WF-006 wäre der Ausgangspunkt.
 
 ## Out of scope
 
@@ -59,4 +65,4 @@ Der UI-Flow für Plan-Generator und Einkaufsliste steht (Prototyp 2026-08-05, De
 - [WF-003: Datenmodell & Datenbankschema](./wayfinder/WF-003-data-model.md) — `grilling` ✅ resolved (siehe [SPEC.md](./SPEC.md))
 - [WF-004: Rotations-Algorithmus detaillieren](./wayfinder/WF-004-rotation-algorithm.md) — `grilling` ✅ resolved (siehe [SPEC.md](./SPEC.md))
 - [WF-005: UI/UX Wireframes — Plan-Generator & Einkaufsliste](./wayfinder/WF-005-ui-wireframes.md) — `prototype` ✅ resolved
-- [WF-006: Rezept-Editor UI & Workflow](./wayfinder/WF-006-recipe-editor.md) — `prototype` (blockiert von WF-003)
+- [WF-006: Rezept-Editor UI & Workflow](./wayfinder/WF-006-recipe-editor.md) — `prototype` ✅ resolved
