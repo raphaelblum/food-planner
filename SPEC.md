@@ -62,8 +62,10 @@ noch nie in einem Plan vorkamen (Fehleingaben).
 
 ## Wochenplan
 
-- Ein Plan besteht aus **N Hauptgerichten + genau 1 Frühstück**.
+- Ein Plan besteht aus **N Hauptgerichten + optional 1 Frühstück**.
 - N wird bei jeder Generierung angegeben (Default: zuletzt verwendeter Wert).
+- Das Frühstück ist **abwählbar** (Default: dabei). Meistens wird eines
+  gebraucht, aber nicht jede Woche. Ein Plan ohne Frühstück ist gültig.
 - Der Plan ist eine **ungeordnete Liste ohne Tageszuordnung** — wann welches
   Gericht gekocht wird, entscheiden die Nutzer spontan.
 
@@ -73,8 +75,8 @@ noch nie in einem Plan vorkamen (Fehleingaben).
 - **Pro Hauptgericht-Slot** optional: Filter auf Arbeitszeit-Kategorie und/oder
   Gesamtzeit-Kategorie (Default: egal). Beispiel: „Slot 1: Arbeit schnell +
   Gesamt schnell; Slot 2: alles egal; Slot 3: Arbeit schnell, Gesamt egal.“
-- Der Frühstücks-Slot hat **keine Filter** (Pool zu klein); die Zeitfelder der
-  Frühstücks-Rezepte sind reine Info.
+- Der Frühstücks-Slot ist **an oder aus** und hat **keine Filter** (Pool zu
+  klein); die Zeitfelder der Frühstücks-Rezepte sind reine Info.
 
 ### Auswahl-Algorithmus (gewichteter Zufall)
 
@@ -134,6 +136,18 @@ Rezepte pro Plan).
 - **Alte Wochenpläne** inkl. Einkaufslisten bleiben ebenfalls erhalten; die UI
   zeigt primär den aktuellen Plan (ein Archiv ist kein Muss für die erste
   Version).
+
+## Oberfläche
+
+Entschieden im Prototyp zu WF-005 (Details und Begründung dort):
+
+- Drei Bereiche — **Plan, Einkauf, Rezepte**. Am Handy als Tab-Leiste unten, am
+  Desktop ab 900 px als Seitenleiste; dieselbe Struktur, eine Media Query.
+- Der Generator ist ein **Schritt-Flow**: Einstellungen → Entwurf → Übernehmen.
+  Übernehmen wechselt direkt in den Einkauf-Bereich.
+- Die Einkaufsliste ist auf **einhändige Bedienung im Supermarkt** ausgelegt:
+  ganze Zeile abhaken, Streichen und Herkunft hinter einem ⋯-Menü,
+  Kategorie-Überschriften, Zähler, druckbar.
 
 ## Bewusst außerhalb dieser Spec
 

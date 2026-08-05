@@ -22,16 +22,24 @@ Der Tech-Stack ist entschieden (Recherche 2026-08-05, Details in [WF-001](./wayf
 
 Die Produkt-Kern-Spec ist beschlossen (Grilling-Session 2026-08-05, Details in [SPEC.md](./SPEC.md)):
 
-- **Wochenplan:** N Hauptgerichte (N pro Generierung wählbar) + genau 1 Frühstück (So-Mealprep für Mo–Mi); ungeordnete Liste ohne Tageszuordnung.
+- **Wochenplan:** N Hauptgerichte (N pro Generierung wählbar) + optional 1 Frühstück (So-Mealprep für Mo–Mi, abwählbar); ungeordnete Liste ohne Tageszuordnung.
 - **Rezept:** Name, Typ (Hauptgericht/Frühstück), fixe Portionen (keine Skalierung), aktive Arbeitszeit + Gesamtzeit (beide auto-kategorisiert schnell/mittel/lang), Zutaten, Link, Notizen. Kein Anleitungstext, kein Foto. Archivieren statt Löschen.
 - **Zutaten & Einheiten:** gepflegte Auswahllisten (Entitäten), kein Freitext.
 - **Generierung:** pro Slot optionale Filter auf beide Zeitachsen; gewichteter Zufall mit Gewicht = (Wochen seit letztem Kochen)² (Deckel 12, nie Gekochtes neutral wie 4), harte 2-Wochen-Sperre; Neu-würfeln/manuell Ersetzen im Entwurf; Übernahme = gekocht (erzeugt Koch-Events).
 - **Einkaufsliste:** zählt identische Positionen („2× 200g Tomaten“), keine Summierung/Umrechnung; Abhaken, Streichen, manuelle Einträge; kein Vorrats-Inventar.
 - **Speicherung:** Koch-Events und alte Pläne bleiben dauerhaft; erneute Übernahme ersetzt den Wochenplan samt Events.
 
+Der UI-Flow für Plan-Generator und Einkaufsliste steht (Prototyp 2026-08-05, Details in [WF-005](./wayfinder/WF-005-ui-wireframes.md)):
+
+- **Navigation:** drei Bereiche — Plan, Einkauf, Rezepte. Am Handy Tab-Leiste unten, am Desktop ab 900 px Seitenleiste; dieselbe Struktur, eine Media Query. Die App wird an beiden Geräten gleich viel benutzt.
+- **Generator:** Schritt-Flow Einstellungen → Entwurf → Übernehmen. Filter pro Gericht als Chips, Neu-würfeln und manuell Ersetzen auf der Entwurfs-Karte. Übernehmen wechselt in den Einkauf-Bereich.
+- **Frühstück ist abwählbar** (Default: dabei) — das ersetzt „genau 1 Frühstück“ in der Spec.
+- **Einkaufsliste:** für den Supermarkt gebaut — ganze Zeile abhaken, Streichen und Herkunft hinter einem ⋯-Menü, Kategorie-Überschriften, Zähler, druckbar. Hell oder dunkel ist noch offen.
+- Die drei Prototyp-Varianten liegen auf dem Branch `prototype/wf-005-ui`, nicht auf `main`.
+
 ## Fog of War — noch zu spezifizieren
 
-- **UI/UX Flows:** Exact Wireframes für Plan-Generator, Rezept-Editor, Einkaufslisten-Anzeige
+- **Rezept-Editor:** Wireframes für Anlegen und Bearbeiten von Rezepten (WF-006)
 - **Rezept-Import:** Bleibt manuelle Eingabe wirklich zumutbar für die ersten ~20 Rezepte, oder braucht es einen Copy-Paste-Import? (bewusst out of scope, aber ein Ersteinrichtungs-Thema)
 
 ## Out of scope
@@ -50,5 +58,5 @@ Die Produkt-Kern-Spec ist beschlossen (Grilling-Session 2026-08-05, Details in [
 - [WF-002: Home Assistant Integration Strategy](./wayfinder/WF-002-ha-integration.md) — `research` ✅ resolved
 - [WF-003: Datenmodell & Datenbankschema](./wayfinder/WF-003-data-model.md) — `grilling` ✅ resolved (siehe [SPEC.md](./SPEC.md))
 - [WF-004: Rotations-Algorithmus detaillieren](./wayfinder/WF-004-rotation-algorithm.md) — `grilling` ✅ resolved (siehe [SPEC.md](./SPEC.md))
-- [WF-005: UI/UX Wireframes — Plan-Generator & Einkaufsliste](./wayfinder/WF-005-ui-wireframes.md) — `prototype` (blockiert von WF-003)
+- [WF-005: UI/UX Wireframes — Plan-Generator & Einkaufsliste](./wayfinder/WF-005-ui-wireframes.md) — `prototype` ✅ resolved
 - [WF-006: Rezept-Editor UI & Workflow](./wayfinder/WF-006-recipe-editor.md) — `prototype` (blockiert von WF-003)
