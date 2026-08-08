@@ -1,26 +1,17 @@
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDb, dbPath, listUnits } from "./db.ts";
-import { importCookidoo } from "./cookidoo.ts";
+import { openDb, dbPath } from "./db.ts";
 import { HttpError } from "./http.ts";
-import {
-  createRecipe,
-  deleteRecipe,
-  listIngredients,
-  listRecipes,
-  setArchived,
-  updateRecipe,
-  validate,
-  type RecipeInput,
-} from "./recipes.ts";
+import { apiRouter } from "./routes.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = join(here, "..", "web", "dist");
 const port = Number(process.env.PORT ?? 8099);
 
 const db = openDb();
+const route = apiRouter(db);
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -36,10 +27,10 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
 
   if (url.pathname.startsWith("/api/")) {
+    const handle = route(req.method ?? "GET", url.pathname);
+    if (!handle) return send(res, 404, { error: "not found" });
     try {
-      const body = await handleApi(req, url.pathname);
-      if (body === undefined) return send(res, 404, { error: "not found" });
-      return send(res, 200, body);
+      return send(res, 200, await handle(req));
     } catch (err) {
       if (err instanceof HttpError) return send(res, err.status, err.payload);
       console.error(err);
@@ -65,80 +56,6 @@ const server = createServer(async (req, res) => {
     }
   }
 });
-
-async function handleApi(req: IncomingMessage, pathname: string): Promise<unknown> {
-  const method = req.method ?? "GET";
-
-  if (method === "GET") {
-    switch (pathname) {
-      case "/api/health":
-        return { ok: true, db: dbPath };
-      case "/api/units":
-        return listUnits(db);
-      case "/api/settings":
-        return Object.fromEntries(
-          db
-            .prepare("SELECT key, value FROM settings")
-            .all()
-            .map((r) => [r.key, Number(r.value)]),
-        );
-      case "/api/ingredients":
-        return listIngredients(db);
-      case "/api/recipes":
-        return listRecipes(db);
-    }
-  }
-
-  if (pathname === "/api/import/cookidoo" && method === "POST") {
-    const { url } = await readJson<{ url: string }>(req);
-    return importCookidoo(db, url ?? "");
-  }
-
-  if (pathname === "/api/recipes" && method === "POST") {
-    const input = await readJson<RecipeInput>(req);
-    throwOnErrors(validate(db, input));
-    return createRecipe(db, input);
-  }
-
-  const single = pathname.match(/^\/api\/recipes\/(\d+)$/);
-  if (single) {
-    const id = Number(single[1]);
-    if (method === "PUT") {
-      const input = await readJson<RecipeInput>(req);
-      throwOnErrors(validate(db, input, id));
-      return updateRecipe(db, id, input);
-    }
-    if (method === "DELETE") {
-      const out = deleteRecipe(db, id);
-      if (!out.ok) throw new HttpError(409, { error: out.reason });
-      return { ok: true };
-    }
-  }
-
-  const archive = pathname.match(/^\/api\/recipes\/(\d+)\/archive$/);
-  if (archive && method === "POST") {
-    const { archived } = await readJson<{ archived: boolean }>(req);
-    const out = setArchived(db, Number(archive[1]), archived);
-    if (!out) throw new HttpError(404, { error: "not found" });
-    return out;
-  }
-
-  return undefined;
-}
-
-function throwOnErrors(errors: ReturnType<typeof validate>): void {
-  if (errors.length > 0) throw new HttpError(422, { errors });
-}
-
-async function readJson<T>(req: IncomingMessage): Promise<T> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as T;
-  } catch {
-    throw new HttpError(400, { error: "invalid JSON" });
-  }
-}
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "content-type": MIME[".json"]! });
