@@ -74,6 +74,32 @@ export interface Settings {
   total_medium_max: number;
 }
 
+/** One slot of the generator: which pool it draws from, and how narrowed. */
+export interface SlotRequest {
+  type: RecipeType;
+  /** null = "egal", the first position of a filter chip. */
+  active: TimeCategory | null;
+  total: TimeCategory | null;
+}
+
+/** A filled slot. The filter stays with it so a single card can be re-rolled. */
+export interface DraftSlot extends SlotRequest {
+  recipe: Recipe;
+}
+
+/**
+ * The draft, as it comes from the draw. It lives in the browser until the plan
+ * is applied.
+ */
+export interface Draft {
+  slots: DraftSlot[];
+  /**
+   * Slots that stayed empty because the pool ran out. A recipe stands at most
+   * once in a plan, so a small pool means fewer cards.
+   */
+  missing: number;
+}
+
 /** Carries the field errors from a 422 response on to the editor. */
 export class ValidationError extends Error {
   errors: FieldError[];
@@ -118,6 +144,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ url }),
     }),
+  draft: (slots: SlotRequest[]) =>
+    request<Draft>("api/plan/draft", { method: "POST", body: JSON.stringify({ slots }) }),
 };
 
 /**

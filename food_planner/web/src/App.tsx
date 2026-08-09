@@ -4,7 +4,7 @@ import { PlanPage } from "./PlanPage.tsx";
 import { RecipeEditor } from "./RecipeEditor.tsx";
 import { RecipesPage } from "./RecipesPage.tsx";
 import { ShoppingPage } from "./ShoppingPage.tsx";
-import { api, type Ingredient, type Recipe, type Settings, type Unit } from "./api.ts";
+import { api, type Draft, type Ingredient, type Recipe, type Settings, type Unit } from "./api.ts";
 
 export function App() {
   const [area, setArea] = useState<Area>("recipes");
@@ -18,6 +18,10 @@ export function App() {
   const [editing, setEditing] = useState<Recipe | null | undefined>(undefined);
   const [toast, setToast] = useState<string | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
+
+  // The draft is nothing lasting, but it outlives a look into another area, so
+  // it sits here rather than in PlanPage.
+  const [draft, setDraft] = useState<Draft | null>(null);
 
   useEffect(() => {
     Promise.all([api.recipes(), api.units(), api.ingredients(), api.settings()])
@@ -61,7 +65,7 @@ export function App() {
 
   const page =
     area === "plan" ? (
-      <PlanPage />
+      <PlanPage settings={settings} draft={draft} onDraft={setDraft} />
     ) : area === "shopping" ? (
       <ShoppingPage />
     ) : (

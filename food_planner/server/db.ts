@@ -60,12 +60,23 @@ export function ensureUnit(db: DatabaseSync, name: string): number {
   return Number(res.lastInsertRowid);
 }
 
-export function openDb(): DatabaseSync {
-  mkdirSync(dirname(dbPath), { recursive: true });
-  const db = new DatabaseSync(dbPath);
+/** The database, schema applied and seeded. Tests pass `":memory:"`. */
+export function openDb(path = dbPath): DatabaseSync {
+  mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
   db.exec(readFileSync(join(here, "schema.sql"), "utf8"));
   seed(db);
   return db;
+}
+
+/** The thresholds and rotation numbers, as numbers rather than stored strings. */
+export function readSettings(db: DatabaseSync): Record<string, number> {
+  return Object.fromEntries(
+    db
+      .prepare("SELECT key, value FROM settings")
+      .all()
+      .map((row) => [row.key, Number(row.value)]),
+  );
 }
 
 /** Creates what's missing and leaves existing rows alone — runs on every start. */

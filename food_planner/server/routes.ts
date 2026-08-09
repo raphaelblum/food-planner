@@ -1,8 +1,9 @@
 // Every endpoint of the API in one table. A new endpoint is one more entry.
 import type { DatabaseSync } from "node:sqlite";
-import { dbPath, listUnits } from "./db.ts";
+import { dbPath, listUnits, readSettings } from "./db.ts";
 import { importCookidoo } from "./cookidoo.ts";
 import { HttpError, readJson } from "./http.ts";
+import { drawDraft, type SlotRequest, type TimeCategory } from "./plan.ts";
 import { createRouter, type Router } from "./router.ts";
 import {
   createRecipe,
@@ -52,17 +53,40 @@ export function apiRouter(db: DatabaseSync): Router {
       const { url } = await readJson<{ url: string }>(req);
       return importCookidoo(db, url ?? "");
     },
+
+    // A draft is nothing lasting: it is drawn here and then lives in the
+    // browser until the plan is applied.
+    "POST /api/plan/draft": async (req) => {
+      const body = await readJson<{ slots?: unknown }>(req);
+      const wanted = readSlots(body.slots);
+      const slots = drawDraft(db, wanted);
+      // A pool smaller than the plan yields fewer cards; the draft says so
+      // rather than leaving a gap unexplained.
+      return { slots, missing: wanted.length - slots.length };
+    },
   });
 }
 
-/** The thresholds and rotation numbers, as numbers rather than stored strings. */
-function readSettings(db: DatabaseSync): Record<string, number> {
-  return Object.fromEntries(
-    db
-      .prepare("SELECT key, value FROM settings")
-      .all()
-      .map((row) => [row.key, Number(row.value)]),
-  );
+/**
+ * The slots of the settings step. An unknown type or category is a bug in the
+ * client rather than something the user typed, so it is a 400 and not a field
+ * error.
+ */
+function readSlots(raw: unknown): SlotRequest[] {
+  if (!Array.isArray(raw)) throw new HttpError(400, { error: "slots missing" });
+  return raw.map((slot: { type?: unknown; active?: unknown; total?: unknown }) => {
+    if (slot?.type !== "main" && slot?.type !== "breakfast") {
+      throw new HttpError(400, { error: `unknown slot type ${String(slot?.type)}` });
+    }
+    return { type: slot.type, active: readCategory(slot.active), total: readCategory(slot.total) };
+  });
+}
+
+/** A filter chip, where "egal" arrives as null. */
+function readCategory(raw: unknown): TimeCategory | null {
+  if (raw === null || raw === undefined) return null;
+  if (raw === "quick" || raw === "medium" || raw === "long") return raw;
+  throw new HttpError(400, { error: `unknown time category ${String(raw)}` });
 }
 
 function throwOnErrors(errors: ReturnType<typeof validate>): void {
