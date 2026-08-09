@@ -47,7 +47,7 @@ function setting(db: DatabaseSync, key: string, value: number): void {
   db.prepare("UPDATE settings SET value = ? WHERE key = ?").run(String(value), key);
 }
 
-function mainSlot(filter: Partial<SlotRequest> = {}): SlotRequest {
+function mainSlot(filter: Partial<Omit<SlotRequest, "type">> = {}): SlotRequest {
   return { type: "main", active: null, total: null, ...filter };
 }
 
@@ -149,16 +149,15 @@ test("schließt Rezepte der letzten zwei Wochen aus", () => {
   assert.deepEqual(drawn, ["Vor sechs Wochen", "Vor zwei Wochen"]);
 });
 
-test("zieht ein länger nicht gekochtes Rezept häufiger als ein frisches", () => {
+test("gewichtet mit dem Quadrat der Wochen, nicht mit den Wochen", () => {
   const db = emptyDb();
   addRecipe(db, "Vor zwölf Wochen", { cooked: [12] });
   addRecipe(db, "Vor drei Wochen", { cooked: [3] });
 
+  // 12² zu 3² ist 16 : 1 — linear wären es nur 4 : 1.
   const counts = tally(db, mainSlot());
-  assert.ok(
-    counts.get("Vor zwölf Wochen")! > 3 * counts.get("Vor drei Wochen")!,
-    `Verhältnis passt nicht: ${JSON.stringify([...counts])}`,
-  );
+  const ratio = counts.get("Vor zwölf Wochen")! / counts.get("Vor drei Wochen")!;
+  assert.ok(ratio > 9 && ratio < 28, `Verhältnis ${ratio} passt nicht zu 16 : 1`);
 });
 
 test("deckelt das Gewicht, damit ein Uraltes nicht alles verdrängt", () => {
@@ -208,18 +207,25 @@ test("nimmt bei zu strengem Filter das am längsten nicht gekochte Rezept", () =
   assert.equal(draft[0]!.recipe.name, "Vor neun Wochen");
 });
 
-test("gibt die Sperre erst auf, wenn auch ohne Filter nichts übrig ist", () => {
+test("gibt im Fallback die Sperre auf, bevor es den Filter aufgibt", () => {
   const db = emptyDb();
   addRecipe(db, "Gesperrt und schnell", { activeMin: 10, totalMin: 20, cooked: [0] });
   addRecipe(db, "Frei, aber lang", { activeMin: 90, totalMin: 120, cooked: [8] });
 
-  const withOthers = drawDraft(db, [mainSlot({ active: "quick" })], { now: NOW, random: seeded(1) });
-  assert.equal(withOthers[0]!.recipe.name, "Frei, aber lang");
+  const draft = drawDraft(db, [mainSlot({ active: "quick" })], { now: NOW, random: seeded(1) });
 
-  const db2 = emptyDb();
-  addRecipe(db2, "Gesperrt und schnell", { activeMin: 10, totalMin: 20, cooked: [0] });
-  const alone = drawDraft(db2, [mainSlot({ active: "quick" })], { now: NOW, random: seeded(1) });
-  assert.equal(alone[0]!.recipe.name, "Gesperrt und schnell");
+  assert.equal(draft[0]!.recipe.name, "Gesperrt und schnell");
+});
+
+test("nimmt im Fallback ein nie gekochtes Rezept vor jedem gekochten", () => {
+  const db = emptyDb();
+  addRecipe(db, "Nie gekocht", { activeMin: 90, totalMin: 120 });
+  addRecipe(db, "Vor fünfzig Wochen", { activeMin: 90, totalMin: 120, cooked: [50] });
+
+  // Kein Rezept ist schnell, also entscheidet der Fallback.
+  const draft = drawDraft(db, [mainSlot({ active: "quick" })], { now: NOW, random: seeded(1) });
+
+  assert.equal(draft[0]!.recipe.name, "Nie gekocht");
 });
 
 test("lässt einen Slot leer, wenn der Pool kleiner ist als der Plan", () => {

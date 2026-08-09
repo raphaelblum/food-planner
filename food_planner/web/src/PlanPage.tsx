@@ -90,8 +90,8 @@ export function PlanPage(props: {
       const drawn = await api.draft(slots);
       localStorage.setItem(COUNT_KEY, String(filters.length));
       onDraft(drawn);
-    } catch (e) {
-      setError(String(e));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }

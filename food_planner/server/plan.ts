@@ -40,9 +40,8 @@ interface Candidate {
 }
 
 /**
- * The numbers behind the algorithm. They live in the `settings` table so they
- * can be turned without a code change, which is why this is the only place
- * that reads them.
+ * The numbers behind the algorithm, read once per draw. They live in the
+ * `settings` table so they can be turned without a code change.
  */
 interface Rules {
   lockWeeks: number;
@@ -86,10 +85,11 @@ export function drawDraft(
 
 /**
  * One slot. First try is what the SPEC describes: everything that fits the
- * filters and is out of the lock, drawn weighted. Only if that is empty does
- * the fallback take over and hand out the recipe that is most overdue —
- * giving up the filters first and the lock last, so a too-strict filter never
- * ends in an empty card.
+ * filters and is out of the lock, drawn weighted. Is that empty, the fallback
+ * hands out the most overdue recipe instead, and the lock gives way before the
+ * filter does — a slot set to "schnell" that answers with a three-hour roast
+ * makes the setting pointless. The filter itself only gives way when no recipe
+ * matches it at all, so that a card is never empty.
  */
 function pickOne(
   free: Candidate[],
@@ -97,9 +97,14 @@ function pickOne(
   rules: Rules,
   random: () => number,
 ): Candidate | undefined {
-  const open = free.filter((candidate) => fits(candidate.recipe, slot, rules) && isOpen(candidate, rules));
+  const fitting = free.filter((candidate) => fits(candidate.recipe, slot, rules));
+  const open = fitting.filter((candidate) => isOpen(candidate, rules));
   if (open.length > 0) return weightedPick(open, rules, random);
-  return mostDue(free.filter((candidate) => isOpen(candidate, rules)), rules) ?? mostDue(free, rules);
+  return (
+    mostDue(fitting) ??
+    mostDue(free.filter((candidate) => isOpen(candidate, rules))) ??
+    mostDue(free)
+  );
 }
 
 /** Out of the lock. A recipe that was never cooked can't be locked. */
@@ -119,11 +124,7 @@ function categoryOf(min: number, quickMax: number, mediumMax: number): TimeCateg
 
 /** `min(weeks since last cooked, cap)²`, with never cooked counting neutrally. */
 function weightOf(candidate: Candidate, rules: Rules): number {
-  return Math.min(dueWeeks(candidate, rules), rules.weightCap) ** 2;
-}
-
-function dueWeeks(candidate: Candidate, rules: Rules): number {
-  return candidate.weeksSince ?? rules.neverCookedWeeks;
+  return Math.min(candidate.weeksSince ?? rules.neverCookedWeeks, rules.weightCap) ** 2;
 }
 
 function weightedPick(list: Candidate[], rules: Rules, random: () => number): Candidate {
@@ -142,16 +143,21 @@ function weightedPick(list: Candidate[], rules: Rules, random: () => number): Ca
 }
 
 /**
- * The most overdue recipe, measured the same way as the weight so the fallback
- * doesn't disagree with the draw. Equally overdue recipes are decided by the
- * pool's order, which keeps a fallback reproducible.
+ * The recipe not cooked for the longest. Unlike the weight, this doesn't count
+ * a never cooked one as neutral: the fallback is asked for the most overdue
+ * recipe, and nothing is more overdue than one that was never cooked at all.
+ * Equally overdue recipes are decided by the pool's order, which keeps a
+ * fallback reproducible.
  */
-function mostDue(list: Candidate[], rules: Rules): Candidate | undefined {
+function mostDue(list: Candidate[]): Candidate | undefined {
   return list.reduce<Candidate | undefined>(
-    (best, candidate) =>
-      best === undefined || dueWeeks(candidate, rules) > dueWeeks(best, rules) ? candidate : best,
+    (best, candidate) => (best === undefined || age(candidate) > age(best) ? candidate : best),
     undefined,
   );
+}
+
+function age(candidate: Candidate): number {
+  return candidate.weeksSince ?? Infinity;
 }
 
 /** Everything of one type that may be drawn at all, archived recipes excluded. */
@@ -194,6 +200,6 @@ function readRules(db: DatabaseSync): Rules {
 /** No default here on purpose: a missing number is a broken database, not a 0. */
 function need(settings: Record<string, number>, key: string): number {
   const value = settings[key];
-  if (value === undefined || Number.isNaN(value)) throw new Error(`settings.${key} fehlt`);
+  if (value === undefined || Number.isNaN(value)) throw new Error(`settings.${key} is missing`);
   return value;
 }
