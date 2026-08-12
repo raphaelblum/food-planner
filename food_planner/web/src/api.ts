@@ -98,6 +98,12 @@ export interface Draft {
    * once in a plan, so a small pool means fewer cards.
    */
   missing: number;
+  /**
+   * Every recipe this draft has shown, the cards it dropped along the way
+   * included. Re-rolling a single card sends it along so a rejected suggestion
+   * doesn't come back one card later.
+   */
+  seen: number[];
 }
 
 /** A dish of the draft, as it is handed over for applying. */
@@ -216,8 +222,22 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ url }),
     }),
-  draft: (slots: SlotRequest[]) =>
-    request<Draft>("api/plan/draft", { method: "POST", body: JSON.stringify({ slots }) }),
+  // What has been shown is the browser's business, not the server's: the draft
+  // is never stored there, so the list of seen recipes starts here and travels
+  // back with every re-roll.
+  draft: async (slots: SlotRequest[]): Promise<Draft> => {
+    const drawn = await request<Omit<Draft, "seen">>("api/plan/draft", {
+      method: "POST",
+      body: JSON.stringify({ slots }),
+    });
+    return { ...drawn, seen: drawn.slots.map((slot) => slot.recipe.id) };
+  },
+  /** One card again, with its own filter. null = nothing left to offer. */
+  rerollSlot: (slot: SlotRequest, exclude: number[]) =>
+    request<{ recipe: Recipe | null }>("api/plan/draft/slot", {
+      method: "POST",
+      body: JSON.stringify({ slot, exclude }),
+    }),
   plan: () => request<WeekPlan | null>("api/plan"),
   apply: (items: PlanEntry[]) =>
     request<Applied>("api/plan", { method: "POST", body: JSON.stringify({ items }) }),

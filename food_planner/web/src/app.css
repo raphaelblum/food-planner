@@ -342,6 +342,45 @@ h1 {
   font-size: 15.5px;
 }
 
+/* The dish on the left, its two handles on the right. */
+.draft-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.draft-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+/* Big enough for a thumb (44 px), quiet enough not to outshout the dish. */
+.icon-button {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--chip);
+  font-size: 17px;
+  line-height: 1;
+}
+
+.icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The free choice: as long as the sheet allows, then it scrolls. */
+.pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
 /* ---- Shopping list ---- */
 
 .shop-group {

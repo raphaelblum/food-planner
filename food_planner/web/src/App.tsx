@@ -97,6 +97,7 @@ export function App() {
     area === "plan" ? (
       <PlanPage
         settings={settings}
+        recipes={recipes}
         draft={draft}
         onDraft={setDraft}
         plan={plan}

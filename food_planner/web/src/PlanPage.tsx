@@ -10,6 +10,7 @@ import {
   totalCategory,
   type Applied,
   type Draft,
+  type DraftSlot,
   type Recipe,
   type RecipeType,
   type Settings,
@@ -59,6 +60,8 @@ function next(category: TimeCategory | null): TimeCategory | null {
 
 export function PlanPage(props: {
   settings: Settings;
+  /** The pool for a free choice, which is the whole list minus the archive. */
+  recipes: Recipe[];
   /** null = still setting up. The draft lives in App so it survives a tab. */
   draft: Draft | null;
   onDraft: (draft: Draft | null) => void;
@@ -67,13 +70,19 @@ export function PlanPage(props: {
   /** Takes the plan and its fresh shopping list, and leads on into the shopping area. */
   onApplied: (applied: Applied) => void;
 }) {
-  const { settings, draft, onDraft, plan, onApplied } = props;
+  const { settings, recipes, draft, onDraft, plan, onApplied } = props;
   const [filters, setFilters] = useState<SlotFilter[]>(() =>
     Array.from({ length: storedCount() }, () => NO_FILTER),
   );
   const [breakfast, setBreakfast] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The card being re-rolled right now; only its own buttons go quiet. */
+  const [rolling, setRolling] = useState<number | null>(null);
+  /** The card whose re-roll found nothing left — it keeps its recipe and says so. */
+  const [stuck, setStuck] = useState<number | null>(null);
+  /** The card whose free choice is open. */
+  const [picking, setPicking] = useState<number | null>(null);
   // "Neu generieren" with nothing generated yet is a half step and doesn't
   // need to outlive a look into another area — unlike the draft.
   const [showGenerator, setShowGenerator] = useState(false);
@@ -94,6 +103,9 @@ export function PlanPage(props: {
   const generate = async () => {
     setBusy(true);
     setError(null);
+    // The dead end belonged to the old draft's cards, not to the new ones
+    // about to take their places.
+    setStuck(null);
     try {
       const slots: SlotRequest[] = [
         ...filters.map((filter) => ({ type: "main" as const, ...filter })),
@@ -106,6 +118,40 @@ export function PlanPage(props: {
       setError(`Der Entwurf kam nicht zustande: ${message(err)}`);
     } finally {
       setBusy(false);
+    }
+  };
+
+  /**
+   * One card takes a new recipe, the others stay as they are — that is what
+   * makes a hand-picked dish survive the re-rolling of its neighbours. What
+   * stood on the card stays in `seen`: the draft showed it, so the dice won't
+   * offer it again.
+   */
+  const replaceSlot = (index: number, recipe: Recipe) => {
+    if (!draft) return;
+    setStuck(null);
+    onDraft({
+      ...draft,
+      slots: draft.slots.map((slot, i) => (i === index ? { ...slot, recipe } : slot)),
+      seen: draft.seen.includes(recipe.id) ? draft.seen : [...draft.seen, recipe.id],
+    });
+  };
+
+  const reroll = async (index: number) => {
+    const slot = draft?.slots[index];
+    if (!draft || !slot) return;
+    setRolling(index);
+    setStuck(null);
+    setError(null);
+    try {
+      const { type, active, total } = slot;
+      const { recipe } = await api.rerollSlot({ type, active, total }, draft.seen);
+      if (recipe) replaceSlot(index, recipe);
+      else setStuck(index);
+    } catch (err) {
+      setError(`Es wurde nicht neu gewürfelt: ${message(err)}`);
+    } finally {
+      setRolling(null);
     }
   };
 
@@ -156,9 +202,38 @@ export function PlanPage(props: {
           </button>
         </div>
 
-        {draft.slots.map((slot) => (
-          <Card key={slot.recipe.id} type={slot.type} recipe={slot.recipe} settings={settings} />
+        {draft.slots.map((slot, index) => (
+          <DraftCard
+            key={slot.recipe.id}
+            slot={slot}
+            settings={settings}
+            rolling={rolling === index}
+            stuck={stuck === index}
+            onReroll={() => reroll(index)}
+            onReplace={() => setPicking(index)}
+          />
         ))}
+
+        {picking !== null && draft.slots[picking] && (
+          <Picker
+            slot={draft.slots[picking]}
+            settings={settings}
+            // Only what fits this slot, and nothing that already stands on
+            // another card — a recipe is in the plan at most once. A dish
+            // rolled away earlier may be picked again: this is the free choice.
+            choices={recipes.filter(
+              (recipe) =>
+                !recipe.archived &&
+                recipe.type === draft.slots[picking]!.type &&
+                !draft.slots.some((other, i) => i !== picking && other.recipe.id === recipe.id),
+            )}
+            onClose={() => setPicking(null)}
+            onPick={(recipe) => {
+              replaceSlot(picking, recipe);
+              setPicking(null);
+            }}
+          />
+        )}
 
         {draft.missing > 0 && (
           <div className="hint">
@@ -248,11 +323,11 @@ export function PlanPage(props: {
   );
 }
 
-/** One dish, in the draft as on the plan: name, both times coloured, portions. */
-function Card(props: { type: RecipeType; recipe: Recipe; settings: Settings }) {
-  const { type, recipe, settings } = props;
+/** How a dish reads wherever it stands: name, both times coloured, portions. */
+function Dish(props: { recipe: Recipe; settings: Settings; type?: RecipeType }) {
+  const { recipe, settings, type } = props;
   return (
-    <div className="draft-card">
+    <>
       <b>
         {type === "breakfast" ? "🌅 " : ""}
         {recipe.name}
@@ -265,6 +340,129 @@ function Card(props: { type: RecipeType; recipe: Recipe; settings: Settings }) {
           ⏱ {recipe.totalMin}
         </span>
         <span className="badge">{recipe.servings} Port.</span>
+      </div>
+    </>
+  );
+}
+
+/** One dish of the plan of the week — settled, so there is nothing to do to it. */
+function Card(props: { type: RecipeType; recipe: Recipe; settings: Settings }) {
+  const { type, recipe, settings } = props;
+  return (
+    <div className="draft-card">
+      <Dish type={type} recipe={recipe} settings={settings} />
+    </div>
+  );
+}
+
+/**
+ * One card of the draft: the same dish, plus the two handles that make the
+ * suggestion negotiable — and what the card says when the dice come up dry.
+ */
+function DraftCard(props: {
+  slot: DraftSlot;
+  settings: Settings;
+  /** This card is being re-rolled — the others keep working. */
+  rolling: boolean;
+  /** Its last re-roll found nothing left, which is said instead of shown. */
+  stuck: boolean;
+  onReroll: () => void;
+  onReplace: () => void;
+}) {
+  const { slot, settings, rolling, stuck, onReroll, onReplace } = props;
+  return (
+    <div className="draft-card">
+      <div className="draft-top">
+        <div>
+          <Dish type={slot.type} recipe={slot.recipe} settings={settings} />
+        </div>
+
+        <div className="draft-actions">
+          <button
+            className="icon-button"
+            onClick={onReroll}
+            disabled={rolling}
+            aria-label="Neu würfeln"
+            title="Neu würfeln"
+          >
+            🎲
+          </button>
+          <button
+            className="icon-button"
+            onClick={onReplace}
+            disabled={rolling}
+            aria-label="Anderes Rezept wählen"
+            title="Anderes Rezept wählen"
+          >
+            ☰
+          </button>
+        </div>
+      </div>
+
+      {stuck && (
+        <div className="hint">
+          Kein anderes Rezept übrig — der Entwurf hat schon alle gezeigt, die hier passen.
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The free choice for one card: search and the recipes of that slot's type.
+ * A bottom sheet on the phone, a centred dialog from 900 px — the same markup
+ * as the shopping list's menu. Whether a dish was cooked last week doesn't
+ * matter here: the rotation is what the dice obey, not the user.
+ */
+function Picker(props: {
+  slot: DraftSlot;
+  choices: Recipe[];
+  settings: Settings;
+  onClose: () => void;
+  onPick: (recipe: Recipe) => void;
+}) {
+  const { slot, choices, settings, onClose, onPick } = props;
+  const [search, setSearch] = useState("");
+  const found = choices.filter((recipe) =>
+    recipe.name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+
+  return (
+    <div className="sheet-back" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <b>{slot.type === "breakfast" ? "Frühstück wählen" : "Hauptgericht wählen"}</b>
+
+        <input
+          className="search"
+          placeholder="Rezept suchen"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          autoFocus
+        />
+
+        <div className="pick-list">
+          {found.map((recipe) => (
+            <button key={recipe.id} className="recipe-row" onClick={() => onPick(recipe)}>
+              {/* No 🌅 here: every row of this list is of the slot's own type. */}
+              <div className="recipe-main">
+                <Dish recipe={recipe} settings={settings} />
+              </div>
+              <span className="chevron">›</span>
+            </button>
+          ))}
+
+          {found.length === 0 && (
+            <div className="empty">
+              {choices.length === 0
+                ? "Es gibt kein weiteres Rezept dieser Art."
+                : "Nichts gefunden."}
+            </div>
+          )}
+        </div>
+
+        <button className="bar-link" onClick={onClose}>
+          Zurück
+        </button>
       </div>
     </div>
   );

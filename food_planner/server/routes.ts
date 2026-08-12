@@ -5,7 +5,7 @@ import { listCategories, setIngredientCategory } from "./categories.ts";
 import { deleteUnit, listUnits, renameUnit, reorderUnits } from "./units.ts";
 import { importCookidoo } from "./cookidoo.ts";
 import { HttpError, readJson } from "./http.ts";
-import { drawDraft, type SlotRequest, type TimeCategory } from "./draw.ts";
+import { drawDraft, drawSlot, type SlotRequest, type TimeCategory } from "./draw.ts";
 import { applyPlan, currentPlan, type PlanEntry } from "./plan.ts";
 import { createRouter, type Router } from "./router.ts";
 import {
@@ -107,6 +107,16 @@ export function apiRouter(db: DatabaseSync): Router {
       return { slots, missing: wanted.length - slots.length };
     },
 
+    // One card of the draft, drawn again. The client sends the filter back with
+    // it, so the server needs no memory of a draft it never stored — and with
+    // it everything the draft has already shown, which stays out.
+    "POST /api/plan/draft/slot": async (req) => {
+      const body = await readJson<{ slot?: unknown; exclude?: unknown }>(req);
+      const recipe = drawSlot(db, readSlot(body.slot), readIds(body.exclude ?? []));
+      // null rather than a 404: the card keeps its recipe and says why.
+      return { recipe: recipe ?? null };
+    },
+
     // The plan of the running week — null until a draft has been applied.
     "GET /api/plan": () => currentPlan(db),
 
@@ -165,11 +175,18 @@ function readEntries(raw: unknown): PlanEntry[] {
  */
 function readSlots(raw: unknown): SlotRequest[] {
   if (!Array.isArray(raw)) throw new HttpError(400, { error: "slots missing" });
-  return raw.map((slot: { type?: unknown; active?: unknown; total?: unknown }) => ({
-    type: readSlotType(slot?.type),
-    active: readCategory(slot?.active),
-    total: readCategory(slot?.total),
-  }));
+  return raw.map(readSlot);
+}
+
+/** One slot: which pool it draws from, and how the filter chips narrow it. */
+function readSlot(raw: unknown): SlotRequest {
+  const slot = raw as { type?: unknown; active?: unknown; total?: unknown } | null;
+  if (!slot || typeof slot !== "object") throw new HttpError(400, { error: "slot missing" });
+  return {
+    type: readSlotType(slot.type),
+    active: readCategory(slot.active),
+    total: readCategory(slot.total),
+  };
 }
 
 /** Which pool a slot draws from, in the draft as in the applied plan. */

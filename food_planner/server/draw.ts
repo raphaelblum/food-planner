@@ -84,14 +84,38 @@ export function drawDraft(
 }
 
 /**
- * One slot. First try is what the SPEC describes: everything that fits the
- * filters and is out of the lock, drawn weighted. Is that empty, the fallback
- * hands out the most overdue recipe instead, and the lock gives way before the
- * filter does — a slot set to "schnell" that answers with a three-hour roast
- * makes the setting pointless. The filter itself only gives way when no recipe
- * matches it at all, so that a card is never empty.
+ * A single card, drawn again with the filter it already carries. `exclude`
+ * holds every recipe this draft has shown, the other cards included: a recipe
+ * stands at most once in a plan, and re-rolling in a circle is no choice at
+ * all.
+ *
+ * Unlike the draft this one keeps the filter under all circumstances. The
+ * draft drops it as a last resort so that no card stays empty; here the card
+ * is already filled, and a slot set to "schnell" that answers a re-roll with a
+ * three-hour roast is worse than the honest "nothing left" — which is what
+ * nothing back means.
  */
-function pickOne(
+export function drawSlot(
+  db: DatabaseSync,
+  slot: SlotRequest,
+  exclude: readonly number[],
+  options: DrawOptions = {},
+): Recipe | undefined {
+  const rules = readRules(db);
+  const pool = readPool(db, slot.type, options.now ?? new Date());
+  const shut = new Set(exclude);
+  const free = pool.filter((candidate) => !shut.has(candidate.recipe.id));
+  return pickFitting(free, slot, rules, options.random ?? Math.random)?.recipe;
+}
+
+/**
+ * One slot, with the filter never given up. First try is what the SPEC
+ * describes: everything that fits the filters and is out of the lock, drawn
+ * weighted. Is that empty, the lock gives way and the most overdue of the
+ * fitting recipes comes instead — a slot set to "schnell" that answers with a
+ * three-hour roast makes the setting pointless, so the lock goes first.
+ */
+function pickFitting(
   free: Candidate[],
   slot: SlotRequest,
   rules: Rules,
@@ -100,8 +124,22 @@ function pickOne(
   const fitting = free.filter((candidate) => fits(candidate.recipe, slot, rules));
   const open = fitting.filter((candidate) => isOpen(candidate, rules));
   if (open.length > 0) return weightedPick(open, rules, random);
+  return mostDue(fitting);
+}
+
+/**
+ * One slot of a fresh draft, where an empty card is the worse outcome: if no
+ * recipe matches the filter at all, that gives way too rather than leaving a
+ * gap. Re-rolling a single card doesn't go this far — see `drawSlot`.
+ */
+function pickOne(
+  free: Candidate[],
+  slot: SlotRequest,
+  rules: Rules,
+  random: () => number,
+): Candidate | undefined {
   return (
-    mostDue(fitting) ??
+    pickFitting(free, slot, rules, random) ??
     mostDue(free.filter((candidate) => isOpen(candidate, rules))) ??
     mostDue(free)
   );

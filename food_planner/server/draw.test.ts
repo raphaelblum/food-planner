@@ -6,7 +6,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { DatabaseSync } from "node:sqlite";
 import { openDb } from "./db.ts";
-import { drawDraft, type SlotRequest } from "./draw.ts";
+import { drawDraft, drawSlot, type SlotRequest } from "./draw.ts";
 import type { RecipeType } from "./recipes.ts";
 import { isoWeek } from "./weeks.ts";
 
@@ -280,4 +280,84 @@ test("weicht auf das am längsten nicht Gekochte aus, wenn die Sperre alles trif
 
   assert.equal(draft.length, 1);
   assert.equal(draft[0]!.recipe.name, "Vor sechs Wochen");
+});
+
+/* ---- Eine einzelne Karte neu würfeln (Ticket 03) ---- */
+
+test("würfelt eine einzelne Karte aus demselben Pool", () => {
+  const db = emptyDb();
+  addRecipe(db, "Chili");
+  addRecipe(db, "Chia-Pudding", { type: "breakfast" });
+
+  const drawn = drawSlot(db, mainSlot(), [], { now: NOW, random: seeded(1) });
+
+  assert.equal(drawn?.name, "Chili");
+});
+
+test("hält beim Neu-Würfeln den Filter der Karte ein", () => {
+  const db = emptyDb();
+  addRecipe(db, "Schnell", { activeMin: 10, totalMin: 20 });
+  addRecipe(db, "Lang", { activeMin: 90, totalMin: 120 });
+
+  const drawn = drawSlot(db, mainSlot({ active: "quick" }), [], { now: NOW, random: seeded(1) });
+
+  assert.equal(drawn?.name, "Schnell");
+});
+
+test("zeigt beim Neu-Würfeln kein ausgeschlossenes Rezept noch einmal", () => {
+  const db = emptyDb();
+  const shown = addRecipe(db, "Schon gezeigt");
+  addRecipe(db, "Noch nicht gezeigt");
+
+  const drawn = drawSlot(db, mainSlot(), [shown], { now: NOW, random: seeded(1) });
+
+  assert.equal(drawn?.name, "Noch nicht gezeigt");
+});
+
+test("gibt beim Neu-Würfeln nichts zurück, wenn alle Kandidaten ausgeschlossen sind", () => {
+  const db = emptyDb();
+  const a = addRecipe(db, "A");
+  const b = addRecipe(db, "B");
+  addRecipe(db, "Frühstück", { type: "breakfast" });
+
+  const drawn = drawSlot(db, mainSlot(), [a, b], { now: NOW, random: seeded(1) });
+
+  assert.equal(drawn, undefined);
+});
+
+test("gibt beim Neu-Würfeln die Sperre auf, aber nie den Filter", () => {
+  const db = emptyDb();
+  const shown = addRecipe(db, "Schon gezeigt", { activeMin: 10, totalMin: 20 });
+  addRecipe(db, "Gesperrt, aber schnell", { activeMin: 10, totalMin: 20, cooked: [0] });
+  addRecipe(db, "Frei, aber lang", { activeMin: 90, totalMin: 120, cooked: [8] });
+
+  const drawn = drawSlot(db, mainSlot({ active: "quick" }), [shown], {
+    now: NOW,
+    random: seeded(1),
+  });
+
+  assert.equal(drawn?.name, "Gesperrt, aber schnell");
+});
+
+test("gibt beim Neu-Würfeln nichts zurück, statt den Filter zu übergehen", () => {
+  const db = emptyDb();
+  const shown = addRecipe(db, "Schon gezeigt", { activeMin: 10, totalMin: 20 });
+  addRecipe(db, "Lang", { activeMin: 90, totalMin: 120, cooked: [8] });
+
+  // Die Karte ist schon gefüllt: sie behält lieber ihr Rezept, als eines zu
+  // bekommen, das der Filter ausschließt.
+  const drawn = drawSlot(db, mainSlot({ active: "quick" }), [shown], {
+    now: NOW,
+    random: seeded(1),
+  });
+
+  assert.equal(drawn, undefined);
+});
+
+test("würfelt ein archiviertes Rezept auch einzeln nicht", () => {
+  const db = emptyDb();
+  const active = addRecipe(db, "Aktiv");
+  addRecipe(db, "Aussortiert", { archived: true });
+
+  assert.equal(drawSlot(db, mainSlot(), [active], { now: NOW, random: seeded(1) }), undefined);
 });
