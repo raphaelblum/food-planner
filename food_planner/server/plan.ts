@@ -5,6 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { inTransaction } from "./db.ts";
 import { httpMessage } from "./http.ts";
 import { listRecipes, type Recipe, type RecipeType } from "./recipes.ts";
+import { writeShoppingList } from "./shopping.ts";
 import { isoWeek } from "./weeks.ts";
 
 /** A dish of the draft, as it is handed over for applying. */
@@ -51,6 +52,11 @@ export function applyPlan(db: DatabaseSync, entries: PlanEntry[], now = new Date
       item.run(planId, entry.recipeId, entry.slotType, i);
       event.run(entry.recipeId, week, planId);
     });
+
+    // The list belongs to the same step (SPEC "Plan übernehmen … erzeugt die
+    // Einkaufsliste"), so it is written here and not on the first look into the
+    // shopping area.
+    writeShoppingList(db, planId, items);
 
     return { week, items };
   });

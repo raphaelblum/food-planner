@@ -121,6 +121,37 @@ export interface WeekPlan {
   items: PlanItem[];
 }
 
+/** One line of the shopping list: `count` is the multiplier, `2× 200 g Tomaten`. */
+export interface ShoppingLine {
+  id: number;
+  ingredientId: number;
+  name: string;
+  amount: number;
+  unit: string;
+  count: number;
+  /** The dishes this line comes from; visible from ticket 06 on. */
+  sources: string[];
+}
+
+/** The lines under one heading. The order of the groups is the way through the store. */
+export interface ShoppingGroup {
+  category: string;
+  lines: ShoppingLine[];
+}
+
+/** The list of a week, as the server stored it when the plan was applied. */
+export interface ShoppingList {
+  /** ISO week, e.g. `'2026-W32'`. */
+  week: string;
+  groups: ShoppingGroup[];
+}
+
+/** What applying leaves behind: the plan of the week and the list to shop for it. */
+export interface Applied {
+  plan: WeekPlan;
+  shopping: ShoppingList | null;
+}
+
 /** Carries the field errors from a 422 response on to the editor. */
 export class ValidationError extends Error {
   errors: FieldError[];
@@ -169,7 +200,8 @@ export const api = {
     request<Draft>("api/plan/draft", { method: "POST", body: JSON.stringify({ slots }) }),
   plan: () => request<WeekPlan | null>("api/plan"),
   apply: (items: PlanEntry[]) =>
-    request<WeekPlan>("api/plan", { method: "POST", body: JSON.stringify({ items }) }),
+    request<Applied>("api/plan", { method: "POST", body: JSON.stringify({ items }) }),
+  shopping: () => request<ShoppingList | null>("api/shopping"),
 };
 
 /**

@@ -10,6 +10,7 @@ import {
   type Ingredient,
   type Recipe,
   type Settings,
+  type ShoppingList,
   type Unit,
   type WeekPlan,
 } from "./api.ts";
@@ -32,17 +33,26 @@ export function App() {
   const [draft, setDraft] = useState<Draft | null>(null);
 
   // Read at startup, which is what makes a reload land on the plan of the week
-  // instead of on an empty generator.
+  // instead of on an empty generator, and on the same shopping list as before.
   const [plan, setPlan] = useState<WeekPlan | null>(null);
+  const [shopping, setShopping] = useState<ShoppingList | null>(null);
 
   useEffect(() => {
-    Promise.all([api.recipes(), api.units(), api.ingredients(), api.settings(), api.plan()])
-      .then(([r, u, i, s, p]) => {
+    Promise.all([
+      api.recipes(),
+      api.units(),
+      api.ingredients(),
+      api.settings(),
+      api.plan(),
+      api.shopping(),
+    ])
+      .then(([r, u, i, s, p, list]) => {
         setRecipes(r);
         setUnits(u);
         setIngredients(i);
         setSettings(s);
         setPlan(p);
+        setShopping(list);
       })
       .catch((e) => setLoadError(String(e)));
   }, []);
@@ -83,10 +93,16 @@ export function App() {
         draft={draft}
         onDraft={setDraft}
         plan={plan}
-        onPlan={setPlan}
+        // Applying leads straight into the shopping area, because buying what
+        // the week needs is the next step (SPEC "Oberfläche").
+        onApplied={(applied) => {
+          setPlan(applied.plan);
+          setShopping(applied.shopping);
+          setArea("shopping");
+        }}
       />
     ) : area === "shopping" ? (
-      <ShoppingPage />
+      <ShoppingPage list={shopping} />
     ) : (
       <>
         <RecipesPage

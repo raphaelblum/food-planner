@@ -24,12 +24,12 @@ die richtigen Zeilen in der richtigen Reihenfolge.
 
 **Status:** ready-for-agent
 
-- [ ] Beim Übernehmen entsteht die Einkaufsliste zum Plan und die App wechselt in den Einkauf-Bereich
-- [ ] Identische Positionen stehen als eine Zeile mit Multiplikator; unterschiedliche Menge oder Einheit bleiben getrennte Zeilen
-- [ ] Keine Zeile summiert Mengen oder rechnet Einheiten um
-- [ ] Die Herkunft jeder Zeile ist gespeichert, auch mehrere Gerichte pro Zeile
-- [ ] Die Liste ist nach Kategorie gruppiert, die Überschriften bleiben beim Scrollen oben stehen
-- [ ] Ein Zähler zeigt den Umfang der Liste
-- [ ] Ein Reload zeigt dieselbe Liste; sie wird nicht bei jedem Aufruf neu berechnet
-- [ ] Ohne Plan für die Woche sagt der Einkauf-Bereich, dass zuerst ein Plan übernommen werden muss
-- [ ] Ein ersetzter Plan ersetzt auch seine Einkaufsliste
+- [x] Beim Übernehmen entsteht die Einkaufsliste zum Plan und die App wechselt in den Einkauf-Bereich
+- [x] Identische Positionen stehen als eine Zeile mit Multiplikator; unterschiedliche Menge oder Einheit bleiben getrennte Zeilen
+- [x] Keine Zeile summiert Mengen oder rechnet Einheiten um
+- [x] Die Herkunft jeder Zeile ist gespeichert, auch mehrere Gerichte pro Zeile
+- [x] Die Liste ist nach Kategorie gruppiert, die Überschriften bleiben beim Scrollen oben stehen
+- [x] Ein Zähler zeigt den Umfang der Liste
+- [x] Ein Reload zeigt dieselbe Liste; sie wird nicht bei jedem Aufruf neu berechnet
+- [x] Ohne Plan für die Woche sagt der Einkauf-Bereich, dass zuerst ein Plan übernommen werden muss
+- [x] Ein ersetzter Plan ersetzt auch seine Einkaufsliste

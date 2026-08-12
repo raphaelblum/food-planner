@@ -336,6 +336,49 @@ h1 {
   font-size: 15.5px;
 }
 
+/* ---- Shopping list ---- */
+
+.shop-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Sticky per group: the heading stays at the top of the scroll area while its
+   own lines pass, then the next one pushes it out — the headings follow the way
+   through the store. Opaque, so lines scroll away behind it and not through it. */
+.shop-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 8px 0 6px;
+}
+
+.shop-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 15.5px;
+  box-shadow: var(--shadow);
+}
+
+.shop-amount {
+  flex: none;
+  min-width: 74px;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- Editor ---- */
 
 .editor {

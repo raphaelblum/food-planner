@@ -6,6 +6,7 @@ import { HttpError, readJson } from "./http.ts";
 import { drawDraft, type SlotRequest, type TimeCategory } from "./draw.ts";
 import { applyPlan, currentPlan, type PlanEntry } from "./plan.ts";
 import { createRouter, type Router } from "./router.ts";
+import { shoppingList } from "./shopping.ts";
 import {
   createRecipe,
   deleteRecipe,
@@ -70,10 +71,18 @@ export function apiRouter(db: DatabaseSync): Router {
     // The plan of the running week — null until a draft has been applied.
     "GET /api/plan": () => currentPlan(db),
 
+    // Answers with the shopping list as well: applying leads straight into the
+    // shopping area, and one round trip can't land in a week the plan didn't.
     "POST /api/plan": async (req) => {
       const body = await readJson<{ items?: unknown }>(req);
-      return applyPlan(db, readEntries(body.items));
+      const now = new Date();
+      const plan = applyPlan(db, readEntries(body.items), now);
+      return { plan, shopping: shoppingList(db, now) };
     },
+
+    // The list of the running week, written when the plan was applied — null
+    // as long as there is no plan to shop for.
+    "GET /api/shopping": () => shoppingList(db),
   });
 }
 

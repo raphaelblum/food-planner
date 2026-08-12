@@ -7,6 +7,7 @@ import {
   activeCategory,
   api,
   totalCategory,
+  type Applied,
   type Draft,
   type Recipe,
   type RecipeType,
@@ -62,9 +63,10 @@ export function PlanPage(props: {
   onDraft: (draft: Draft | null) => void;
   /** The plan of the running week, null until one has been applied. */
   plan: WeekPlan | null;
-  onPlan: (plan: WeekPlan) => void;
+  /** Takes the plan and its fresh shopping list, and leads on into the shopping area. */
+  onApplied: (applied: Applied) => void;
 }) {
-  const { settings, draft, onDraft, plan, onPlan } = props;
+  const { settings, draft, onDraft, plan, onApplied } = props;
   const [filters, setFilters] = useState<SlotFilter[]>(() =>
     Array.from({ length: storedCount() }, () => NO_FILTER),
   );
@@ -116,7 +118,7 @@ export function PlanPage(props: {
       );
       onDraft(null);
       setShowGenerator(false);
-      onPlan(applied);
+      onApplied(applied);
     } catch (err) {
       setError(`Der Plan wurde nicht übernommen: ${message(err)}`);
     } finally {
