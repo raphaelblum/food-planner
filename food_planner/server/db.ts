@@ -69,6 +69,19 @@ export function openDb(path = dbPath): DatabaseSync {
   return db;
 }
 
+/** All or nothing: a write that spans several tables leaves none half-written. */
+export function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec("BEGIN");
+  try {
+    const out = fn();
+    db.exec("COMMIT");
+    return out;
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
 /** The thresholds and rotation numbers, as numbers rather than stored strings. */
 export function readSettings(db: DatabaseSync): Record<string, number> {
   return Object.fromEntries(

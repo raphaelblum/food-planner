@@ -4,7 +4,15 @@ import { PlanPage } from "./PlanPage.tsx";
 import { RecipeEditor } from "./RecipeEditor.tsx";
 import { RecipesPage } from "./RecipesPage.tsx";
 import { ShoppingPage } from "./ShoppingPage.tsx";
-import { api, type Draft, type Ingredient, type Recipe, type Settings, type Unit } from "./api.ts";
+import {
+  api,
+  type Draft,
+  type Ingredient,
+  type Recipe,
+  type Settings,
+  type Unit,
+  type WeekPlan,
+} from "./api.ts";
 
 export function App() {
   const [area, setArea] = useState<Area>("recipes");
@@ -23,13 +31,18 @@ export function App() {
   // it sits here rather than in PlanPage.
   const [draft, setDraft] = useState<Draft | null>(null);
 
+  // Read at startup, which is what makes a reload land on the plan of the week
+  // instead of on an empty generator.
+  const [plan, setPlan] = useState<WeekPlan | null>(null);
+
   useEffect(() => {
-    Promise.all([api.recipes(), api.units(), api.ingredients(), api.settings()])
-      .then(([r, u, i, s]) => {
+    Promise.all([api.recipes(), api.units(), api.ingredients(), api.settings(), api.plan()])
+      .then(([r, u, i, s, p]) => {
         setRecipes(r);
         setUnits(u);
         setIngredients(i);
         setSettings(s);
+        setPlan(p);
       })
       .catch((e) => setLoadError(String(e)));
   }, []);
@@ -65,7 +78,13 @@ export function App() {
 
   const page =
     area === "plan" ? (
-      <PlanPage settings={settings} draft={draft} onDraft={setDraft} />
+      <PlanPage
+        settings={settings}
+        draft={draft}
+        onDraft={setDraft}
+        plan={plan}
+        onPlan={setPlan}
+      />
     ) : area === "shopping" ? (
       <ShoppingPage />
     ) : (

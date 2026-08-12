@@ -3,7 +3,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { dbPath, listUnits, readSettings } from "./db.ts";
 import { importCookidoo } from "./cookidoo.ts";
 import { HttpError, readJson } from "./http.ts";
-import { drawDraft, type SlotRequest, type TimeCategory } from "./plan.ts";
+import { drawDraft, type SlotRequest, type TimeCategory } from "./draw.ts";
+import { applyPlan, currentPlan, type PlanEntry } from "./plan.ts";
 import { createRouter, type Router } from "./router.ts";
 import {
   createRecipe,
@@ -14,6 +15,7 @@ import {
   updateRecipe,
   validate,
   type RecipeInput,
+  type RecipeType,
 } from "./recipes.ts";
 
 export function apiRouter(db: DatabaseSync): Router {
@@ -64,6 +66,27 @@ export function apiRouter(db: DatabaseSync): Router {
       // rather than leaving a gap unexplained.
       return { slots, missing: wanted.length - slots.length };
     },
+
+    // The plan of the running week — null until a draft has been applied.
+    "GET /api/plan": () => currentPlan(db),
+
+    "POST /api/plan": async (req) => {
+      const body = await readJson<{ items?: unknown }>(req);
+      return applyPlan(db, readEntries(body.items));
+    },
+  });
+}
+
+/** The dishes of the draft. Whether the recipes exist is `applyPlan`'s word. */
+function readEntries(raw: unknown): PlanEntry[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new HttpError(400, { error: "items missing" });
+  }
+  return raw.map((item: { recipeId?: unknown; slotType?: unknown }) => {
+    if (!Number.isInteger(item?.recipeId)) {
+      throw new HttpError(400, { error: `unknown recipe ${String(item?.recipeId)}` });
+    }
+    return { recipeId: item.recipeId as number, slotType: readSlotType(item?.slotType) };
   });
 }
 
@@ -74,12 +97,17 @@ export function apiRouter(db: DatabaseSync): Router {
  */
 function readSlots(raw: unknown): SlotRequest[] {
   if (!Array.isArray(raw)) throw new HttpError(400, { error: "slots missing" });
-  return raw.map((slot: { type?: unknown; active?: unknown; total?: unknown }) => {
-    if (slot?.type !== "main" && slot?.type !== "breakfast") {
-      throw new HttpError(400, { error: `unknown slot type ${String(slot?.type)}` });
-    }
-    return { type: slot.type, active: readCategory(slot.active), total: readCategory(slot.total) };
-  });
+  return raw.map((slot: { type?: unknown; active?: unknown; total?: unknown }) => ({
+    type: readSlotType(slot?.type),
+    active: readCategory(slot?.active),
+    total: readCategory(slot?.total),
+  }));
+}
+
+/** Which pool a slot draws from, in the draft as in the applied plan. */
+function readSlotType(raw: unknown): RecipeType {
+  if (raw === "main" || raw === "breakfast") return raw;
+  throw new HttpError(400, { error: `unknown slot type ${String(raw)}` });
 }
 
 /** A filter chip, where "egal" arrives as null. */

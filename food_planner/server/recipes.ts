@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { inTransaction } from "./db.ts";
 
 export type RecipeType = "main" | "breakfast";
 
@@ -248,16 +249,4 @@ export function deleteRecipe(db: DatabaseSync, id: number): { ok: boolean; reaso
   }
   db.prepare("DELETE FROM recipes WHERE id = ?").run(id);
   return { ok: true };
-}
-
-function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
-  db.exec("BEGIN");
-  try {
-    const out = fn();
-    db.exec("COMMIT");
-    return out;
-  } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
-  }
 }

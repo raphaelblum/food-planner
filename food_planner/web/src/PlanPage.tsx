@@ -1,16 +1,19 @@
-// The plan area as the step flow from WF-005: settings, then draft. The draft
-// is drawn on the server (the cook history lives there) and then stays in the
-// browser until the plan is applied.
+// The plan area as the step flow from WF-005: settings, then draft, then the
+// plan of the week. The draft is drawn on the server (the cook history lives
+// there) and stays in the browser until it is applied; from then on the area
+// shows what is being cooked this week, until the user generates anew.
 import { useState } from "react";
 import {
   activeCategory,
   api,
   totalCategory,
   type Draft,
-  type DraftSlot,
+  type Recipe,
+  type RecipeType,
   type Settings,
   type SlotRequest,
   type TimeCategory,
+  type WeekPlan,
 } from "./api.ts";
 
 /** What a filter chip rotates through; null is "egal". */
@@ -57,14 +60,20 @@ export function PlanPage(props: {
   /** null = still setting up. The draft lives in App so it survives a tab. */
   draft: Draft | null;
   onDraft: (draft: Draft | null) => void;
+  /** The plan of the running week, null until one has been applied. */
+  plan: WeekPlan | null;
+  onPlan: (plan: WeekPlan) => void;
 }) {
-  const { settings, draft, onDraft } = props;
+  const { settings, draft, onDraft, plan, onPlan } = props;
   const [filters, setFilters] = useState<SlotFilter[]>(() =>
     Array.from({ length: storedCount() }, () => NO_FILTER),
   );
   const [breakfast, setBreakfast] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // "Neu generieren" with nothing generated yet is a half step and doesn't
+  // need to outlive a look into another area — unlike the draft.
+  const [showGenerator, setShowGenerator] = useState(false);
 
   const setCount = (count: number) => {
     if (count < 1 || count > MAX_MAINS) return;
@@ -91,11 +100,48 @@ export function PlanPage(props: {
       localStorage.setItem(COUNT_KEY, String(filters.length));
       onDraft(drawn);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(`Der Entwurf kam nicht zustande: ${message(err)}`);
     } finally {
       setBusy(false);
     }
   };
+
+  const apply = async () => {
+    if (!draft) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const applied = await api.apply(
+        draft.slots.map((slot) => ({ recipeId: slot.recipe.id, slotType: slot.type })),
+      );
+      onDraft(null);
+      setShowGenerator(false);
+      onPlan(applied);
+    } catch (err) {
+      setError(`Der Plan wurde nicht übernommen: ${message(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The plan of the week wins over the generator: once it stands, this is what
+  // the area is about until the user asks for a new one.
+  if (plan && !draft && !showGenerator) {
+    return (
+      <div className="page">
+        <div className="page-head">
+          <h1>Diese Woche</h1>
+          <button className="bar-link" onClick={() => setShowGenerator(true)}>
+            Neu generieren
+          </button>
+        </div>
+
+        {plan.items.map((item) => (
+          <Card key={item.recipe.id} type={item.slotType} recipe={item.recipe} settings={settings} />
+        ))}
+      </div>
+    );
+  }
 
   if (draft) {
     return (
@@ -107,8 +153,8 @@ export function PlanPage(props: {
           </button>
         </div>
 
-        {draft.slots.map((slot, i) => (
-          <Card key={i} slot={slot} settings={settings} />
+        {draft.slots.map((slot) => (
+          <Card key={slot.recipe.id} type={slot.type} recipe={slot.recipe} settings={settings} />
         ))}
 
         {draft.missing > 0 && (
@@ -123,6 +169,19 @@ export function PlanPage(props: {
             Es gibt noch keine Rezepte, aus denen ein Plan entstehen könnte.
           </div>
         )}
+
+        {error && <div className="banner">{error}</div>}
+
+        {draft.slots.length > 0 && (
+          <>
+            <button className="primary generate" onClick={apply} disabled={busy}>
+              {busy ? "Übernimmt …" : "Plan übernehmen"}
+            </button>
+            {/* Stands at the button, not in a dialog afterwards: the step
+                can't be taken back, so it is said before it is taken. */}
+            <div className="hint">Übernehmen zählt die Gerichte als gekocht.</div>
+          </>
+        )}
       </div>
     );
   }
@@ -131,6 +190,11 @@ export function PlanPage(props: {
     <div className="page">
       <div className="page-head">
         <h1>Plan</h1>
+        {plan && (
+          <button className="bar-link" onClick={() => setShowGenerator(false)}>
+            Zurück
+          </button>
+        )}
       </div>
 
       <div className="field">
@@ -172,7 +236,7 @@ export function PlanPage(props: {
         Frühstück dabei
       </label>
 
-      {error && <div className="banner">Der Entwurf kam nicht zustande: {error}</div>}
+      {error && <div className="banner">{error}</div>}
 
       <button className="primary generate" onClick={generate} disabled={busy}>
         {busy ? "Würfelt …" : "Plan generieren"}
@@ -181,14 +245,17 @@ export function PlanPage(props: {
   );
 }
 
-/** One card of the draft: name, both times coloured, portions. */
-function Card(props: { slot: DraftSlot; settings: Settings }) {
-  const { slot, settings } = props;
-  const { recipe } = slot;
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** One dish, in the draft as on the plan: name, both times coloured, portions. */
+function Card(props: { type: RecipeType; recipe: Recipe; settings: Settings }) {
+  const { type, recipe, settings } = props;
   return (
     <div className="draft-card">
       <b>
-        {slot.type === "breakfast" ? "🌅 " : ""}
+        {type === "breakfast" ? "🌅 " : ""}
         {recipe.name}
       </b>
       <div className="badges">

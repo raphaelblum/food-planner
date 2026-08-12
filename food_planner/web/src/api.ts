@@ -100,6 +100,27 @@ export interface Draft {
   missing: number;
 }
 
+/** A dish of the draft, as it is handed over for applying. */
+export interface PlanEntry {
+  recipeId: number;
+  slotType: RecipeType;
+}
+
+export interface PlanItem {
+  slotType: RecipeType;
+  recipe: Recipe;
+}
+
+/**
+ * The plan of a week, as it is stored. Unlike the draft this outlives the
+ * browser — applying counts its dishes as cooked and can't be taken back.
+ */
+export interface WeekPlan {
+  /** ISO week, e.g. `'2026-W32'`. */
+  week: string;
+  items: PlanItem[];
+}
+
 /** Carries the field errors from a 422 response on to the editor. */
 export class ValidationError extends Error {
   errors: FieldError[];
@@ -146,6 +167,9 @@ export const api = {
     }),
   draft: (slots: SlotRequest[]) =>
     request<Draft>("api/plan/draft", { method: "POST", body: JSON.stringify({ slots }) }),
+  plan: () => request<WeekPlan | null>("api/plan"),
+  apply: (items: PlanEntry[]) =>
+    request<WeekPlan>("api/plan", { method: "POST", body: JSON.stringify({ items }) }),
 };
 
 /**
