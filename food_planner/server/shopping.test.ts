@@ -1,14 +1,26 @@
 // The shopping list is what applying a plan leaves behind, so what is pinned
-// here is mostly the aggregation the SPEC insists on: identical line items are
-// counted, never summed, and never converted. The last tests guard the two
-// things a list has to survive — a reload and a replaced plan.
+// here is first the aggregation the SPEC insists on: identical line items are
+// counted, never summed, and never converted. Then what a list has to survive —
+// a reload and a replaced plan — and last the shopping trip itself: ticking,
+// striking and the free-text entries, all of which live on the server so two
+// phones in the same store agree.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { openDb } from "./db.ts";
+import { HttpError } from "./http.ts";
 import { applyPlan, type PlanEntry } from "./plan.ts";
 import { createRecipe, type RecipeType } from "./recipes.ts";
-import { shoppingList, type ShoppingLine } from "./shopping.ts";
+import {
+  addManualLine,
+  removeManualLine,
+  setLineState,
+  shoppingList,
+  type ShoppingLine,
+} from "./shopping.ts";
 import { isoWeek } from "./weeks.ts";
 
 const NOW = new Date("2026-08-06T12:00:00Z");
@@ -223,4 +235,200 @@ test("ersetzt mit dem Plan auch dessen Einkaufsliste", () => {
     n: number;
   };
   assert.equal(sources.n, 1);
+});
+
+// ---- Der Einkauf selbst (Ticket 06) ----
+
+/** The one line of a list with a single ingredient. */
+function only(db: DatabaseSync): ShoppingLine {
+  const all = lines(db);
+  assert.equal(all.length, 1);
+  return all[0]!;
+}
+
+/** What the API would answer with — an HttpError carries its text in the payload. */
+function refusal(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (err) {
+    if (err instanceof HttpError) return String((err.payload as { error?: string }).error);
+    throw err;
+  }
+  throw new Error("kein Fehler geworfen");
+}
+
+function listWith(db: DatabaseSync, ...ingredients: Line[]): void {
+  applyPlan(db, [entry(addRecipe(db, "Chili", ingredients))], NOW);
+}
+
+test("hakt eine Zeile ab und wieder ab", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+
+  setLineState(db, only(db).id, { checked: true });
+  assert.equal(only(db).checked, true);
+
+  setLineState(db, only(db).id, { checked: false });
+  assert.equal(only(db).checked, false);
+});
+
+test("lässt das Abgehakte an seinem Platz stehen", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"], ["Bohnen", 1, "Dose"], ["Reis", 250, "g"]);
+  const before = lines(db).map((line) => line.name);
+
+  setLineState(db, lines(db)[0]!.id, { checked: true });
+
+  // Abgehaktes bleibt sichtbar und rutscht nicht ans Listenende.
+  assert.deepEqual(lines(db).map((line) => line.name), before);
+});
+
+test("streicht eine Zeile, ohne sie abzuhaken", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+
+  // „haben wir noch daheim" ist etwas anderes als „im Wagen".
+  setLineState(db, only(db).id, { struck: true });
+  assert.equal(only(db).struck, true);
+  assert.equal(only(db).checked, false);
+});
+
+test("lässt Abhaken und Streichen unabhängig voneinander", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+  const id = only(db).id;
+
+  setLineState(db, id, { checked: true });
+  setLineState(db, id, { struck: true });
+  assert.equal(only(db).checked, true);
+
+  setLineState(db, id, { checked: false });
+  assert.equal(only(db).struck, true);
+});
+
+test("kennt keine Zeile, die es nicht gibt", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+
+  assert.match(refusal(() => setLineState(db, 404, { checked: true })), /404/);
+});
+
+test("hängt einen Freitext-Eintrag an das Ende der Liste", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+
+  addManualLine(db, "Klopapier", NOW);
+
+  const all = lines(db);
+  assert.deepEqual(all.map((line) => line.name), ["Tomaten", "Klopapier"]);
+  const manual = all[1]!;
+  // Ohne Rezept dahinter: keine Zutat, keine Menge, keine Einheit.
+  assert.equal(manual.ingredientId, null);
+  assert.equal(manual.amount, null);
+  assert.equal(manual.unit, null);
+  assert.deepEqual(manual.sources, []);
+});
+
+test("stellt den Freitext unter dieselbe Überschrift wie das Unsortierte", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+  categorize(db, "Tomaten", "Obst & Gemüse");
+
+  addManualLine(db, "Klopapier", NOW);
+
+  const groups = shoppingList(db, NOW)!.groups;
+  assert.deepEqual(
+    groups.map((group) => [group.category, group.lines.map((line) => line.name)]),
+    [
+      ["Obst & Gemüse", ["Tomaten"]],
+      ["Sonstiges", ["Klopapier"]],
+    ],
+  );
+});
+
+test("hakt und streicht einen Freitext-Eintrag wie jede andere Zeile", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+  addManualLine(db, "Klopapier", NOW);
+  const manual = lines(db)[1]!;
+
+  setLineState(db, manual.id, { checked: true, struck: true });
+
+  const after = lines(db)[1]!;
+  assert.equal(after.checked, true);
+  assert.equal(after.struck, true);
+});
+
+test("entfernt einen Freitext-Eintrag wieder", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+  addManualLine(db, "Klopapier", NOW);
+
+  removeManualLine(db, lines(db)[1]!.id);
+
+  assert.deepEqual(lines(db).map((line) => line.name), ["Tomaten"]);
+});
+
+test("löscht keine Zeile, die aus einem Gericht kommt", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+
+  // Sonst wäre eine Zutat aus dem Plan lautlos weg; dafür ist das Streichen da.
+  assert.match(refusal(() => removeManualLine(db, only(db).id)), /aus einem Gericht/);
+  assert.equal(lines(db).length, 1);
+});
+
+test("nimmt ohne Plan für die Woche keinen Freitext an", () => {
+  const db = emptyDb();
+  addRecipe(db, "Chili", [["Tomaten", 200, "g"]]);
+
+  assert.match(refusal(() => addManualLine(db, "Klopapier", NOW)), /keinen Plan/);
+});
+
+test("nimmt keinen leeren Freitext an", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+
+  assert.match(refusal(() => addManualLine(db, "   ", NOW)), /Eintrag fehlt/);
+  assert.equal(lines(db).length, 1);
+});
+
+test("überlebt mit Häkchen und Freitext den Neustart", () => {
+  const dir = mkdtempSync(join(tmpdir(), "food-planner-"));
+  const path = join(dir, "shopping.db");
+  try {
+    const before = openDb(path);
+    applyPlan(before, [entry(addRecipe(before, "Chili", [["Tomaten", 200, "g"]]))], NOW);
+    const line = shoppingList(before, NOW)!.groups[0]!.lines[0]!;
+    setLineState(before, line.id, { checked: true });
+    addManualLine(before, "Klopapier", NOW);
+    before.close();
+
+    const after = openDb(path);
+    const all = shoppingList(after, NOW)!.groups.flatMap((group) => group.lines);
+    after.close();
+
+    assert.deepEqual(
+      all.map((l) => [l.name, l.checked]),
+      [
+        ["Tomaten", true],
+        ["Klopapier", false],
+      ],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("nimmt dem ersetzten Plan auch die Häkchen und den Freitext", () => {
+  const db = emptyDb();
+  const chili = addRecipe(db, "Chili", [["Tomaten", 200, "g"]]);
+  const sugo = addRecipe(db, "Sugo", [["Basilikum", 1, "Bund"]]);
+  applyPlan(db, [entry(chili)], NOW);
+  setLineState(db, only(db).id, { checked: true });
+  addManualLine(db, "Klopapier", NOW);
+
+  applyPlan(db, [entry(sugo)], NOW);
+
+  assert.deepEqual(lines(db).map((line) => [line.name, line.checked]), [["Basilikum", false]]);
 });

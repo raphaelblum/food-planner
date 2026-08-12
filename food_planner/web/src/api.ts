@@ -124,13 +124,24 @@ export interface WeekPlan {
 /** One line of the shopping list: `count` is the multiplier, `2× 200 g Tomaten`. */
 export interface ShoppingLine {
   id: number;
-  ingredientId: number;
+  /** null for a free-text entry, which has no ingredient and no amount. */
+  ingredientId: number | null;
   name: string;
-  amount: number;
-  unit: string;
+  amount: number | null;
+  unit: string | null;
   count: number;
-  /** The dishes this line comes from; visible from ticket 06 on. */
+  /** In the cart. */
+  checked: boolean;
+  /** Already at home, so it isn't bought — a different thing from `checked`. */
+  struck: boolean;
+  /** The dishes this line comes from. */
   sources: string[];
+}
+
+/** What a line carries from the shopping trip; what is left out keeps its value. */
+export interface LineState {
+  checked?: boolean;
+  struck?: boolean;
 }
 
 /** The lines under one heading. The order of the groups is the way through the store. */
@@ -202,7 +213,22 @@ export const api = {
   apply: (items: PlanEntry[]) =>
     request<Applied>("api/plan", { method: "POST", body: JSON.stringify({ items }) }),
   shopping: () => request<ShoppingList | null>("api/shopping"),
+  // Every write answers with the whole list, so the screen never shows a state
+  // the server doesn't have.
+  setLine: (id: number, state: LineState) =>
+    request<ShoppingList>(`api/shopping/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(state),
+    }),
+  addLine: (text: string) =>
+    request<ShoppingList>("api/shopping", { method: "POST", body: JSON.stringify({ text }) }),
+  removeLine: (id: number) => request<ShoppingList>(`api/shopping/${id}`, { method: "DELETE" }),
 };
+
+/** An error as a page can put it in front of the user. */
+export function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 /**
  * Whether pasting this link is worth a fetch. The server checks the host again

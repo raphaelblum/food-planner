@@ -362,21 +362,146 @@ h1 {
 
 .shop-row {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: stretch;
   background: var(--surface);
   border-radius: 10px;
-  padding: 12px 14px;
-  font-size: 15.5px;
   box-shadow: var(--shadow);
+}
+
+/* The tap area is the row, so it is the button — 48 px tall for a thumb. */
+.shop-tap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  border: 0;
+  background: none;
+  border-radius: 10px 0 0 10px;
+  padding: 10px 4px 10px 12px;
+  font-size: 15.5px;
+  text-align: left;
+}
+
+/* A struck line takes no tick, so its row doesn't offer one. */
+.shop-tap:disabled {
+  cursor: default;
+}
+
+.shop-box {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--accent);
 }
 
 .shop-amount {
   flex: none;
-  min-width: 74px;
+  min-width: 78px;
   color: var(--muted);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
+}
+
+.shop-name {
+  flex: 1;
+}
+
+/* In the cart: still in its place, dimmed and struck through. */
+.shop-row.is-checked .shop-name,
+.shop-row.is-checked .shop-amount {
+  text-decoration: line-through;
+}
+
+.shop-row.is-checked {
+  opacity: 0.55;
+}
+
+.shop-row.is-checked .shop-box {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* Already at home: not bought at all, so it says so instead of looking ticked. */
+.shop-row.is-struck .shop-name,
+.shop-row.is-struck .shop-amount {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.shop-row.is-struck .shop-box {
+  visibility: hidden;
+}
+
+.shop-tag {
+  flex: none;
+  background: var(--chip);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+
+.shop-more {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  border-radius: 0 10px 10px 0;
+  padding: 0 14px;
+  font-size: 19px;
+  letter-spacing: 1px;
+}
+
+.shop-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.shop-add .search {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- Bottom sheet, a centred dialog from 900 px ---- */
+
+.sheet-back {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet {
+  width: 100%;
+  background: var(--surface);
+  border-radius: 16px 16px 0 0;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheet-item {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 13px 14px;
+  font-size: 15px;
+  text-align: left;
+}
+
+.sheet-item.danger {
+  color: var(--danger);
 }
 
 /* ---- Editor ---- */
@@ -826,5 +951,64 @@ h1 {
     right: 24px;
     bottom: 24px;
     max-width: 380px;
+  }
+
+  /* The sheet becomes the dialog of WF-005 — same markup, centred over the
+     content and clear of the sidebar, like the editor. */
+  .sheet-back {
+    left: 220px;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .sheet {
+    max-width: 420px;
+    border-radius: 14px;
+    padding: 18px;
+  }
+}
+
+/* ---- Print: the list on paper, nothing to tap ---- */
+
+@media print {
+  :root {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --text: #000000;
+    --muted: #444444;
+    --border: #999999;
+    --border-soft: #cccccc;
+    --chip: #ffffff;
+    --shadow: none;
+  }
+
+  .shell,
+  .shell-content {
+    height: auto;
+    overflow: visible;
+  }
+
+  .shell-tabs,
+  .shop-more,
+  .shop-add,
+  .sheet-back,
+  .page-head button {
+    display: none;
+  }
+
+  .shop-head {
+    position: static;
+  }
+
+  .shop-row {
+    break-inside: avoid;
+    border-bottom: 1px solid var(--border-soft);
+    border-radius: 0;
+  }
+
+  /* Ticked stays readable on paper; the empty box is what gets ticked by pen. */
+  .shop-row.is-checked {
+    opacity: 1;
   }
 }

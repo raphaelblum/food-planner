@@ -6,7 +6,13 @@ import { HttpError, readJson } from "./http.ts";
 import { drawDraft, type SlotRequest, type TimeCategory } from "./draw.ts";
 import { applyPlan, currentPlan, type PlanEntry } from "./plan.ts";
 import { createRouter, type Router } from "./router.ts";
-import { shoppingList } from "./shopping.ts";
+import {
+  addManualLine,
+  removeManualLine,
+  setLineState,
+  shoppingList,
+  type LineState,
+} from "./shopping.ts";
 import {
   createRecipe,
   deleteRecipe,
@@ -83,6 +89,26 @@ export function apiRouter(db: DatabaseSync): Router {
     // The list of the running week, written when the plan was applied — null
     // as long as there is no plan to shop for.
     "GET /api/shopping": () => shoppingList(db),
+
+    // The three writes of the shopping trip all answer with the whole list:
+    // it is short, and the phone shopping along gets the other one's ticks
+    // with its own next tap instead of a state of its own.
+    "PATCH /api/shopping/:id": async (req, { id }) => {
+      const body = await readJson<LineState>(req);
+      setLineState(db, id, { checked: readFlag(body.checked), struck: readFlag(body.struck) });
+      return shoppingList(db);
+    },
+
+    "POST /api/shopping": async (req) => {
+      const { text } = await readJson<{ text?: string }>(req);
+      addManualLine(db, text ?? "");
+      return shoppingList(db);
+    },
+
+    "DELETE /api/shopping/:id": (_req, { id }) => {
+      removeManualLine(db, id);
+      return shoppingList(db);
+    },
   });
 }
 
@@ -117,6 +143,13 @@ function readSlots(raw: unknown): SlotRequest[] {
 function readSlotType(raw: unknown): RecipeType {
   if (raw === "main" || raw === "breakfast") return raw;
   throw new HttpError(400, { error: `unknown slot type ${String(raw)}` });
+}
+
+/** A flag of the shopping trip, left alone when the request doesn't mention it. */
+function readFlag(raw: unknown): boolean | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw === "boolean") return raw;
+  throw new HttpError(400, { error: `not a flag: ${String(raw)}` });
 }
 
 /** A filter chip, where "egal" arrives as null. */

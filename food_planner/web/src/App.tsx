@@ -33,26 +33,20 @@ export function App() {
   const [draft, setDraft] = useState<Draft | null>(null);
 
   // Read at startup, which is what makes a reload land on the plan of the week
-  // instead of on an empty generator, and on the same shopping list as before.
+  // instead of on an empty generator.
   const [plan, setPlan] = useState<WeekPlan | null>(null);
+  // Applying fills this, and ShoppingPage reads it fresh whenever the area is
+  // opened — so it isn't fetched here, where nobody is looking at it yet.
   const [shopping, setShopping] = useState<ShoppingList | null>(null);
 
   useEffect(() => {
-    Promise.all([
-      api.recipes(),
-      api.units(),
-      api.ingredients(),
-      api.settings(),
-      api.plan(),
-      api.shopping(),
-    ])
-      .then(([r, u, i, s, p, list]) => {
+    Promise.all([api.recipes(), api.units(), api.ingredients(), api.settings(), api.plan()])
+      .then(([r, u, i, s, p]) => {
         setRecipes(r);
         setUnits(u);
         setIngredients(i);
         setSettings(s);
         setPlan(p);
-        setShopping(list);
       })
       .catch((e) => setLoadError(String(e)));
   }, []);
@@ -102,7 +96,7 @@ export function App() {
         }}
       />
     ) : area === "shopping" ? (
-      <ShoppingPage list={shopping} />
+      <ShoppingPage list={shopping} onList={setShopping} />
     ) : (
       <>
         <RecipesPage

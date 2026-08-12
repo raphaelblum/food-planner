@@ -24,12 +24,25 @@ was die übrige App tut, das ist keine Entscheidung für dieses Ticket.
 
 **Status:** ready-for-agent
 
-- [ ] Ein Tap irgendwo auf der Zeile hakt ab und wieder ab
-- [ ] Der Zustand überlebt Reload und ist auf einem zweiten Gerät zu sehen
-- [ ] Abgehaktes bleibt an seinem Platz, gedimmt und durchgestrichen
-- [ ] Der Zähler zeigt Abgehaktes zu Gesamt
-- [ ] Das ⋯-Menü erlaubt Streichen und zeigt die Gerichte, aus denen die Position kommt
-- [ ] Gestrichenes ist als „haben wir" erkennbar und vom Abgehakten unterscheidbar
-- [ ] Freitext-Einträge lassen sich anlegen, abhaken, streichen und löschen
+- [x] Ein Tap irgendwo auf der Zeile hakt ab und wieder ab
+- [x] Der Zustand überlebt Reload und ist auf einem zweiten Gerät zu sehen
+- [x] Abgehaktes bleibt an seinem Platz, gedimmt und durchgestrichen
+- [x] Der Zähler zeigt Abgehaktes zu Gesamt
+- [x] Das ⋯-Menü erlaubt Streichen und zeigt die Gerichte, aus denen die Position kommt
+- [x] Gestrichenes ist als „haben wir" erkennbar und vom Abgehakten unterscheidbar
+- [x] Freitext-Einträge lassen sich anlegen, abhaken, streichen und löschen
 - [ ] Der Druck (oder die Druckvorschau) zeigt die Liste ohne Navigation und Bedienelemente
-- [ ] Am Desktop ab 900 px funktioniert alles ebenso, ohne zweiten Codepfad
+- [x] Am Desktop ab 900 px funktioniert alles ebenso, ohne zweiten Codepfad
+
+## Comments
+
+**2026-08-12, Agent:** Die Druckansicht ist gebaut — `@media print` in
+`app.css` nimmt Tab-Leiste, ⋯-Buttons, das Freitext-Feld und den Dialog weg,
+setzt helle Farben und löst die Sticky-Header. Das Kästchen bleibt stehen, damit
+die Liste auf Papier mit dem Stift weitergeführt werden kann.
+
+Der Haken bleibt offen, weil die Prüfung fehlt, nicht die Umsetzung: die
+Browser-Werkzeuge dieser Session können keine Druckvorschau rendern. Geprüft ist
+nur, dass die Regeln fehlerfrei geparst werden und ihre Selektoren die
+vorhandenen Elemente treffen. Ein Blick mit ⌘P im Einkauf-Bereich schließt den
+Punkt.

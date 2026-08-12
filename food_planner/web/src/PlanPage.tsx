@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
   activeCategory,
   api,
+  message,
   totalCategory,
   type Applied,
   type Draft,
@@ -245,10 +246,6 @@ export function PlanPage(props: {
       </button>
     </div>
   );
-}
-
-function message(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 /** One dish, in the draft as on the plan: name, both times coloured, portions. */
