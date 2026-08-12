@@ -4,6 +4,7 @@ import { PlanPage } from "./PlanPage.tsx";
 import { RecipeEditor } from "./RecipeEditor.tsx";
 import { RecipesPage } from "./RecipesPage.tsx";
 import { ShoppingPage } from "./ShoppingPage.tsx";
+import { UnitsPage } from "./UnitsPage.tsx";
 import {
   api,
   type Draft,
@@ -21,10 +22,14 @@ export function App() {
   const [units, setUnits] = useState<Unit[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
+  // The way through the store. It only changes in the database, so it is read
+  // once at startup like the settings.
+  const [categories, setCategories] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // undefined = closed, null = new recipe, Recipe = editing
   const [editing, setEditing] = useState<Recipe | null | undefined>(undefined);
+  const [managingUnits, setManagingUnits] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
 
@@ -40,13 +45,21 @@ export function App() {
   const [shopping, setShopping] = useState<ShoppingList | null>(null);
 
   useEffect(() => {
-    Promise.all([api.recipes(), api.units(), api.ingredients(), api.settings(), api.plan()])
-      .then(([r, u, i, s, p]) => {
+    Promise.all([
+      api.recipes(),
+      api.units(),
+      api.ingredients(),
+      api.settings(),
+      api.plan(),
+      api.categories(),
+    ])
+      .then(([r, u, i, s, p, c]) => {
         setRecipes(r);
         setUnits(u);
         setIngredients(i);
         setSettings(s);
         setPlan(p);
+        setCategories(c);
       })
       .catch((e) => setLoadError(String(e)));
   }, []);
@@ -96,7 +109,7 @@ export function App() {
         }}
       />
     ) : area === "shopping" ? (
-      <ShoppingPage list={shopping} onList={setShopping} />
+      <ShoppingPage list={shopping} onList={setShopping} categories={categories} />
     ) : (
       <>
         <RecipesPage
@@ -105,43 +118,53 @@ export function App() {
           fresh={fresh}
           onNew={() => setEditing(null)}
           onOpen={setEditing}
+          onUnits={() => setManagingUnits(true)}
         />
         {/* Saving and archiving are the only sources of a toast so far. */}
         {toast && <div className="toast">{toast}</div>}
       </>
     );
 
+  // The editor wins: it is reached from the recipe list, which the units view
+  // covers, so the two are never open at once.
+  const overlay =
+    editing !== undefined ? (
+      <RecipeEditor
+        key={editing?.id ?? "new"}
+        recipe={editing}
+        units={units}
+        ingredients={ingredients}
+        settings={settings}
+        onUnits={setUnits}
+        onCancel={() => setEditing(undefined)}
+        save={(input) => (editing ? api.update(editing.id, input) : api.create(input))}
+        onSaved={async (saved, created) => {
+          setEditing(undefined);
+          await refresh();
+          setFresh(saved.id);
+          setToast(created ? `„${saved.name}“ angelegt` : `„${saved.name}“ gespeichert`);
+        }}
+        onArchive={async (r) => {
+          await api.archive(r.id, !r.archived);
+          setEditing(undefined);
+          await refresh();
+          setToast(r.archived ? "Aus dem Archiv geholt" : "Rezept archiviert");
+        }}
+      />
+    ) : managingUnits ? (
+      <UnitsPage
+        units={units}
+        onUnits={setUnits}
+        // A rename shows up in the recipe rows, so the list is read again.
+        onClose={async () => {
+          setManagingUnits(false);
+          await refresh();
+        }}
+      />
+    ) : undefined;
+
   return (
-    <AppShell
-      area={area}
-      onArea={setArea}
-      overlay={
-        editing !== undefined && (
-          <RecipeEditor
-            key={editing?.id ?? "new"}
-            recipe={editing}
-            units={units}
-            ingredients={ingredients}
-            settings={settings}
-            onUnits={setUnits}
-            onCancel={() => setEditing(undefined)}
-            save={(input) => (editing ? api.update(editing.id, input) : api.create(input))}
-            onSaved={async (saved, created) => {
-              setEditing(undefined);
-              await refresh();
-              setFresh(saved.id);
-              setToast(created ? `„${saved.name}“ angelegt` : `„${saved.name}“ gespeichert`);
-            }}
-            onArchive={async (r) => {
-              await api.archive(r.id, !r.archived);
-              setEditing(undefined);
-              await refresh();
-              setToast(r.archived ? "Aus dem Archiv geholt" : "Rezept archiviert");
-            }}
-          />
-        )
-      }
-    >
+    <AppShell area={area} onArea={setArea} overlay={overlay}>
       {page}
     </AppShell>
   );

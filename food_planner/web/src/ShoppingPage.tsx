@@ -5,13 +5,21 @@
 import { useEffect, useState } from "react";
 import { api, message, type ShoppingLine, type ShoppingList } from "./api.ts";
 
+/** An open ⋯ menu: the row, and the heading it currently stands under. */
+interface OpenMenu {
+  line: ShoppingLine;
+  category: string;
+}
+
 export function ShoppingPage(props: {
   list: ShoppingList | null;
   onList: (list: ShoppingList) => void;
+  /** The way through the store — the categories a line can be filed into. */
+  categories: string[];
 }) {
-  const { list, onList } = props;
+  const { list, onList, categories } = props;
   // The row whose ⋯ menu is open. One at a time: it covers the list.
-  const [menu, setMenu] = useState<ShoppingLine | null>(null);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -87,7 +95,11 @@ export function ShoppingPage(props: {
                 <span className="shop-name">{line.name}</span>
                 {line.struck && <span className="shop-tag">haben wir</span>}
               </button>
-              <button className="shop-more" onClick={() => setMenu(line)} aria-label="Mehr">
+              <button
+                className="shop-more"
+                onClick={() => setMenu({ line, category: group.category })}
+                aria-label="Mehr"
+              >
                 ⋯
               </button>
             </div>
@@ -117,15 +129,20 @@ export function ShoppingPage(props: {
 
       {menu && (
         <LineMenu
-          line={menu}
+          open={menu}
+          categories={categories}
           onClose={() => setMenu(null)}
           onStrike={() => {
             setMenu(null);
-            void write(() => api.setLine(menu.id, { struck: !menu.struck }));
+            void write(() => api.setLine(menu.line.id, { struck: !menu.line.struck }));
           }}
           onRemove={() => {
             setMenu(null);
-            void write(() => api.removeLine(menu.id));
+            void write(() => api.removeLine(menu.line.id));
+          }}
+          onCategory={(category) => {
+            setMenu(null);
+            void write(() => api.setCategory(menu.line.ingredientId!, category));
           }}
         />
       )}
@@ -135,16 +152,20 @@ export function ShoppingPage(props: {
 
 /**
  * The rare things, out of the way of the shopping: striking, where a line comes
- * from, and removing what was typed in by hand. A bottom sheet on the phone, a
- * centred dialog from 900 px — one markup, one media query.
+ * from, the category of the ingredient, and removing what was typed in by hand.
+ * A bottom sheet on the phone, a centred dialog from 900 px — one markup, one
+ * media query.
  */
 function LineMenu(props: {
-  line: ShoppingLine;
+  open: OpenMenu;
+  categories: string[];
   onClose: () => void;
   onStrike: () => void;
   onRemove: () => void;
+  onCategory: (category: string) => void;
 }) {
-  const { line, onClose, onStrike, onRemove } = props;
+  const { open, categories, onClose, onStrike, onRemove, onCategory } = props;
+  const { line, category } = open;
   return (
     <div className="sheet-back" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
@@ -159,6 +180,27 @@ function LineMenu(props: {
         <button className="sheet-item" onClick={onStrike}>
           {line.struck ? "Doch kaufen" : "Haben wir noch daheim"}
         </button>
+
+        {/* The wrong shelf is noticed here, in front of it, so it is corrected
+            here: one tap and the line stands under the right heading — this
+            week and every week after. A free-text entry has no ingredient to
+            file, so it has no categories either. */}
+        {!isManual(line) && (
+          <>
+            <div className="hint">Regal im Laden</div>
+            <div className="chips">
+              {categories.map((name) => (
+                <button
+                  key={name}
+                  className={name === category ? "on" : ""}
+                  onClick={() => onCategory(name)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         {/* Only what was typed in can go; a dish's ingredient is struck instead. */}
         {isManual(line) && (

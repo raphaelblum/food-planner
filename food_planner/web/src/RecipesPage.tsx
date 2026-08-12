@@ -19,8 +19,10 @@ export function RecipesPage(props: {
   fresh: number | null;
   onNew: () => void;
   onOpen: (recipe: Recipe) => void;
+  /** The unit list is maintained from here — it is what the recipes point at. */
+  onUnits: () => void;
 }) {
-  const { recipes, settings, fresh, onNew, onOpen } = props;
+  const { recipes, settings, fresh, onNew, onOpen, onUnits } = props;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -35,9 +37,14 @@ export function RecipesPage(props: {
     <div className="page">
       <div className="page-head">
         <h1>Rezepte</h1>
-        <button className="primary" onClick={onNew}>
-          ＋ Neu
-        </button>
+        <div className="head-actions">
+          <button className="bar-link" onClick={onUnits}>
+            Einheiten
+          </button>
+          <button className="primary" onClick={onNew}>
+            ＋ Neu
+          </button>
+        </div>
       </div>
 
       <input

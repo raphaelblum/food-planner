@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CATEGORIES_KEY, DEFAULT_CATEGORIES, SEPARATOR } from "./categories.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -28,37 +29,10 @@ const SETTINGS: Record<string, string> = {
   rotation_lock_weeks: "2",
   rotation_weight_cap: "12",
   rotation_never_cooked_weeks: "4",
+  // The one row that isn't a number: the way through the store (WF-005), which
+  // `categories.ts` reads and the shopping list groups by.
+  [CATEGORIES_KEY]: DEFAULT_CATEGORIES.join(SEPARATOR),
 };
-
-export interface Unit {
-  id: number;
-  name: string;
-}
-
-export function listUnits(db: DatabaseSync): Unit[] {
-  return db
-    .prepare("SELECT id, name FROM units ORDER BY position")
-    .all() as unknown as Unit[];
-}
-
-/**
- * Looks up the unit or appends it to the list. The list is a maintained
- * selection (SPEC), so this is deliberately the only way it grows: an import
- * that meets "Stängel" adds it once instead of dropping the amount.
- */
-export function ensureUnit(db: DatabaseSync, name: string): number {
-  const clean = name.trim();
-  const found = db.prepare("SELECT id FROM units WHERE lower(name) = lower(?)").get(clean) as
-    | { id: number }
-    | undefined;
-  if (found) return found.id;
-
-  const { next } = db
-    .prepare("SELECT COALESCE(MAX(position), 0) + 1 AS next FROM units")
-    .get() as { next: number };
-  const res = db.prepare("INSERT INTO units (name, position) VALUES (?, ?)").run(clean, next);
-  return Number(res.lastInsertRowid);
-}
 
 /** The database, schema applied and seeded. Tests pass `":memory:"`. */
 export function openDb(path = dbPath): DatabaseSync {
@@ -82,13 +56,18 @@ export function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
   }
 }
 
-/** The thresholds and rotation numbers, as numbers rather than stored strings. */
+/**
+ * The thresholds and rotation numbers, as numbers rather than stored strings.
+ * Rows that aren't numbers belong to a reader of their own — the store order to
+ * `listCategories` — so they are left out instead of arriving as `NaN`.
+ */
 export function readSettings(db: DatabaseSync): Record<string, number> {
   return Object.fromEntries(
     db
       .prepare("SELECT key, value FROM settings")
       .all()
-      .map((row) => [row.key, Number(row.value)]),
+      .map((row) => [row.key, Number(row.value)])
+      .filter(([, value]) => Number.isFinite(value)),
   );
 }
 

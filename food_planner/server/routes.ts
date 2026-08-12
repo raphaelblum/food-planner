@@ -1,6 +1,8 @@
 // Every endpoint of the API in one table. A new endpoint is one more entry.
 import type { DatabaseSync } from "node:sqlite";
-import { dbPath, listUnits, readSettings } from "./db.ts";
+import { dbPath, readSettings } from "./db.ts";
+import { listCategories, setIngredientCategory } from "./categories.ts";
+import { deleteUnit, listUnits, renameUnit, reorderUnits } from "./units.ts";
 import { importCookidoo } from "./cookidoo.ts";
 import { HttpError, readJson } from "./http.ts";
 import { drawDraft, type SlotRequest, type TimeCategory } from "./draw.ts";
@@ -30,8 +32,39 @@ export function apiRouter(db: DatabaseSync): Router {
     "GET /api/health": () => ({ ok: true, db: dbPath }),
     "GET /api/units": () => listUnits(db),
     "GET /api/settings": () => readSettings(db),
+    "GET /api/categories": () => listCategories(db),
     "GET /api/ingredients": () => listIngredients(db),
     "GET /api/recipes": () => listRecipes(db),
+
+    // The three writes of the management view answer with the whole list; it is
+    // a dozen rows, and the view never shows an order the database doesn't have.
+    "PATCH /api/units/:id": async (req, { id }) => {
+      const { name } = await readJson<{ name?: string }>(req);
+      renameUnit(db, id, name ?? "");
+      return listUnits(db);
+    },
+
+    "DELETE /api/units/:id": (_req, { id }) => {
+      deleteUnit(db, id);
+      return listUnits(db);
+    },
+
+    // The whole order rather than one moved unit: the view knows where every
+    // row ended up, and a half-known order would leave the rest to chance.
+    "PUT /api/units/order": async (req) => {
+      const { ids } = await readJson<{ ids?: unknown }>(req);
+      reorderUnits(db, readIds(ids));
+      return listUnits(db);
+    },
+
+    // Set from the ⋯ menu of the shopping list, where the wrong shelf is
+    // noticed — so the answer is the regrouped list, and the line has already
+    // moved under its heading when the menu closes.
+    "PATCH /api/ingredients/:id": async (req, { id }) => {
+      const { category } = await readJson<{ category?: string }>(req);
+      setIngredientCategory(db, id, category ?? "");
+      return shoppingList(db);
+    },
 
     "POST /api/recipes": async (req) => {
       const input = await readJson<RecipeInput>(req);
@@ -143,6 +176,14 @@ function readSlots(raw: unknown): SlotRequest[] {
 function readSlotType(raw: unknown): RecipeType {
   if (raw === "main" || raw === "breakfast") return raw;
   throw new HttpError(400, { error: `unknown slot type ${String(raw)}` });
+}
+
+/** The ids of an order. Which of them exist is `reorderUnits`' word. */
+function readIds(raw: unknown): number[] {
+  if (!Array.isArray(raw) || !raw.every((id) => Number.isInteger(id))) {
+    throw new HttpError(400, { error: "ids missing" });
+  }
+  return raw as number[];
 }
 
 /** A flag of the shopping trip, left alone when the request doesn't mention it. */

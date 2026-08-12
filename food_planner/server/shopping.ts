@@ -3,19 +3,10 @@
 // trip live on these rows, so recomputing the list on every read would throw
 // them away.
 import type { DatabaseSync } from "node:sqlite";
+import { listCategories, UNSORTED } from "./categories.ts";
 import { httpMessage } from "./http.ts";
 import type { PlanItem } from "./plan.ts";
 import { isoWeek } from "./weeks.ts";
-
-/**
- * The way through the store, which is the order of the headings (WF-005).
- * `Sonstiges` closes the list and is left out here: it is where the schema puts
- * every ingredient no one has categorized, so it ranks behind anything named.
- */
-const CATEGORY_ORDER = ["Obst & Gemüse", "Kühlregal", "Vorrat"];
-
-/** The category the schema gives an ingredient nobody has sorted into the store. */
-const REST = "Sonstiges";
 
 /**
  * One line of the list: `count` is the multiplier, `2× 200 g Tomaten`. A
@@ -188,7 +179,7 @@ export function removeManualLine(db: DatabaseSync, id: number): void {
 export function shoppingList(db: DatabaseSync, now = new Date()): ShoppingList | null {
   const planId = currentPlanId(db, now);
   if (planId === null) return null;
-  return { week: isoWeek(now), groups: group(readLines(db, planId)) };
+  return { week: isoWeek(now), groups: group(readLines(db, planId), listCategories(db)) };
 }
 
 /** The plan the list of the running week hangs off, or null while there is none. */
@@ -220,7 +211,7 @@ function readLines(db: DatabaseSync, planId: number): LineRow[] {
         WHERE s.plan_id = ?
         ORDER BY s.position, s.id`,
     )
-    .all(REST, planId) as unknown as (Omit<LineRow, "checked" | "struck" | "sources"> & {
+    .all(UNSORTED, planId) as unknown as (Omit<LineRow, "checked" | "struck" | "sources"> & {
     checked: number;
     struck: number;
   })[];
@@ -253,12 +244,12 @@ function readSources(db: DatabaseSync, planId: number): Map<number, string[]> {
 }
 
 /** The lines under their headings, in store order. Empty categories are left out. */
-function group(lines: LineRow[]): ShoppingGroup[] {
+function group(lines: LineRow[], order: string[]): ShoppingGroup[] {
   const groups = new Map<string, ShoppingLine[]>();
   for (const { category, ...line } of lines) append(groups, category, line);
 
   return [...groups.entries()]
-    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, "de"))
+    .sort(([a], [b]) => rank(a, order) - rank(b, order) || a.localeCompare(b, "de"))
     .map(([category, lines]) => ({ category, lines }));
 }
 
@@ -268,9 +259,15 @@ function append<K, V>(map: Map<K, V[]>, key: K, value: V): void {
   else map.set(key, [value]);
 }
 
-/** A category no one here knows sorts in before `Sonstiges`, which stays last. */
-function rank(category: string): number {
-  if (category === REST) return CATEGORY_ORDER.length + 1;
-  const found = CATEGORY_ORDER.indexOf(category);
-  return found === -1 ? CATEGORY_ORDER.length : found;
+/**
+ * The place of a heading in the store order. Counted in double steps so that a
+ * category the order doesn't know has a place of its own: it goes just ahead of
+ * `Sonstiges`, the heading of everything nobody has sorted in — and behind it
+ * when the order doesn't name that either.
+ */
+function rank(category: string, order: string[]): number {
+  const found = order.indexOf(category);
+  if (found !== -1) return found * 2;
+  const unsorted = order.indexOf(UNSORTED);
+  return unsorted === -1 ? order.length * 2 : unsorted * 2 - 1;
 }

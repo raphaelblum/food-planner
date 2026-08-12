@@ -24,10 +24,10 @@ keine Zutat einer Zeile sie benutzt.
 
 **Status:** ready-for-agent
 
-- [ ] Im ⋯-Menü einer Zeile lässt sich die Kategorie der Zutat setzen; die Zeile springt sofort unter die richtige Überschrift
-- [ ] Die geänderte Kategorie gilt auch für die nächste Einkaufsliste
-- [ ] Die Kategorien und ihre Reihenfolge stehen an einer Stelle, die ohne Code-Änderung erweiterbar ist
-- [ ] Die Überschriften folgen dieser Reihenfolge, nicht dem Alphabet
-- [ ] Die Einheitenliste ist einsehbar, umbenennbar und sortierbar
-- [ ] Eine benutzte Einheit lässt sich nicht löschen, und die App sagt, warum
-- [ ] Umbenennen einer Einheit ändert sie in allen Rezepten mit, ohne Mengen zu verlieren
+- [x] Im ⋯-Menü einer Zeile lässt sich die Kategorie der Zutat setzen; die Zeile springt sofort unter die richtige Überschrift
+- [x] Die geänderte Kategorie gilt auch für die nächste Einkaufsliste
+- [x] Die Kategorien und ihre Reihenfolge stehen an einer Stelle, die ohne Code-Änderung erweiterbar ist
+- [x] Die Überschriften folgen dieser Reihenfolge, nicht dem Alphabet
+- [x] Die Einheitenliste ist einsehbar, umbenennbar und sortierbar
+- [x] Eine benutzte Einheit lässt sich nicht löschen, und die App sagt, warum
+- [x] Umbenennen einer Einheit ändert sie in allen Rezepten mit, ohne Mengen zu verlieren

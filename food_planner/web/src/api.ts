@@ -190,7 +190,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   units: () => request<Unit[]>("api/units"),
+  // The three writes of the units view answer with the whole list, so the view
+  // never shows an order or a name the server doesn't have.
+  renameUnit: (id: number, name: string) =>
+    request<Unit[]>(`api/units/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+  deleteUnit: (id: number) => request<Unit[]>(`api/units/${id}`, { method: "DELETE" }),
+  reorderUnits: (ids: number[]) =>
+    request<Unit[]>("api/units/order", { method: "PUT", body: JSON.stringify({ ids }) }),
   settings: () => request<Settings>("api/settings"),
+  /** The way through the store, which is the order of the shopping list's headings. */
+  categories: () => request<string[]>("api/categories"),
   ingredients: () => request<Ingredient[]>("api/ingredients"),
   recipes: () => request<Recipe[]>("api/recipes"),
   create: (input: RecipeInput) =>
@@ -223,6 +232,13 @@ export const api = {
   addLine: (text: string) =>
     request<ShoppingList>("api/shopping", { method: "POST", body: JSON.stringify({ text }) }),
   removeLine: (id: number) => request<ShoppingList>(`api/shopping/${id}`, { method: "DELETE" }),
+  // Filing an ingredient into a category answers with the list as well: it is
+  // set from the ⋯ menu, and the line is under its new heading right after.
+  setCategory: (ingredientId: number, category: string) =>
+    request<ShoppingList>(`api/ingredients/${ingredientId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ category }),
+    }),
 };
 
 /** An error as a page can put it in front of the user. */

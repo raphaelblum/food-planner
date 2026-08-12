@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { CATEGORIES_KEY } from "./categories.ts";
 import { openDb } from "./db.ts";
 import { HttpError } from "./http.ts";
 import { applyPlan, type PlanEntry } from "./plan.ts";
@@ -197,6 +198,56 @@ test("gruppiert nach Kategorie in der Reihenfolge des Wegs durch den Laden", () 
       ["Tiefkühl", 1],
       ["Sonstiges", 1],
     ],
+  );
+});
+
+test("nimmt den Weg durch den Laden aus den Einstellungen", () => {
+  const db = emptyDb();
+  const chili = addRecipe(db, "Chili", [
+    ["Erbsen", 500, "g"],
+    ["Reis", 250, "g"],
+  ]);
+  categorize(db, "Erbsen", "Tiefkühl");
+  categorize(db, "Reis", "Vorrat");
+  // Ein Laden mit einer Truhe vor dem Vorratsregal: eine Zeile in den
+  // Einstellungen, keine Code-Änderung (Ticket 07).
+  db.prepare("UPDATE settings SET value = ? WHERE key = ?").run(
+    "Obst & Gemüse|Kühlregal|Tiefkühl|Vorrat|Sonstiges",
+    CATEGORIES_KEY,
+  );
+
+  applyPlan(db, [entry(chili)], NOW);
+
+  assert.deepEqual(
+    shoppingList(db, NOW)?.groups.map((group) => group.category),
+    ["Tiefkühl", "Vorrat"],
+  );
+});
+
+test("stellt das Unsortierte dorthin, wo die Einstellungen es nennen", () => {
+  const db = emptyDb();
+  const chili = addRecipe(db, "Chili", [
+    ["Tomaten", 200, "g"],
+    ["Reis", 250, "g"],
+    ["Erbsen", 500, "g"],
+  ]);
+  categorize(db, "Tomaten", "Obst & Gemüse");
+  categorize(db, "Reis", "Vorrat");
+  categorize(db, "Erbsen", "Tiefkühl");
+  // „Sonstiges" ist keine Ausnahme von der Reihenfolge: steht es in der Mitte,
+  // stehen seine Zeilen in der Mitte — und eine Kategorie, die der Weg nicht
+  // kennt, bleibt davor.
+  db.prepare("UPDATE settings SET value = ? WHERE key = ?").run(
+    "Obst & Gemüse|Sonstiges|Vorrat",
+    CATEGORIES_KEY,
+  );
+
+  applyPlan(db, [entry(chili)], NOW);
+  addManualLine(db, "Klopapier", NOW);
+
+  assert.deepEqual(
+    shoppingList(db, NOW)?.groups.map((group) => group.category),
+    ["Obst & Gemüse", "Tiefkühl", "Sonstiges", "Vorrat"],
   );
 });
 

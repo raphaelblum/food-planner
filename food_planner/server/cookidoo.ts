@@ -5,7 +5,7 @@
 // for pages whose markup doesn't parse (localised pages put the amount into the
 // name, for instance).
 import type { DatabaseSync } from "node:sqlite";
-import { ensureUnit, listUnits, type Unit } from "./db.ts";
+import { ensureUnit, listUnits, type Unit } from "./units.ts";
 import { httpMessage } from "./http.ts";
 
 export interface ImportedIngredient {
