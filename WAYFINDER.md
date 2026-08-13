@@ -4,6 +4,13 @@
 
 Eine **lokale Web-App auf Raspberry Pi + Home Assistant**, die jede Woche einen intelligenten Speiseplan für 2 Personen generiert, eine aggregierte Einkaufsliste erstellt, und Gerichte basierend auf Häufigkeit + Zubereitungszeit rotiert. Ergebnis: Jede Woche 10 Minuten Zeit sparen für Planung + Einkaufen.
 
+**Aktueller Abschnitt — Saisonale Rezepte (seit 2026-08-13):** Der MVP ist
+umgesetzt (Add-on 0.4.0, Tickets unter `.scratch/mvp-plan-einkauf/`). Ziel
+dieses Abschnitts: SPEC.md ist um ein Saison-Kapitel erweitert — Saisons als
+schaltbare Entitäten, Zutaten-Zuordnung mit Rezept-Override, Generator-Regeln,
+UI-Verortung — sodass die Implementierung wie beim MVP in Tickets geschnitten
+werden kann.
+
 ## Notes
 
 - **Domain:** Food Planning & Meal Rotation
@@ -51,9 +58,22 @@ Der Rezept-Import kommt aus dem Cookidoo-Link (2026-08-05, Details in [SPEC.md](
 - **Unbekannte Einheiten wachsen in die Auswahlliste** (`Stängel`), statt dass die Menge verloren geht. Das weicht „feste Auswahlliste“ aus der Spec bewusst auf.
 - Damit ist die Fog-of-War-Frage nach dem Import beantwortet: kein Zeilen-Parser für Copy-Paste, sondern der Link, den die Rezepte ohnehin haben.
 
+Das Saison-Grundmodell steht (Charting-Grilling 2026-08-13, Detail landet über [WF-010: SPEC.md um das Saison-Kapitel erweitern](./wayfinder/WF-010-season-spec.md) in SPEC.md):
+
+- **Saisons sind benannte, manuell schaltbare Entitäten** („Spargelsaison“, „Kürbissaison“) mit optional hinterlegten Monaten; aus den Monaten macht die App nur einen **Aktivierungs-Vorschlag**, geschaltet wird von Hand.
+- **Saisonalität hängt an der Zutat**, das Rezept **erbt** sie und kann **ab- und dazuwählen** (Dosenkürbis raus, Raclette → Winter rein).
+- **Generator:** Rezepte inaktiver Saisons fliegen aus dem Würfel-Pool (manuell ersetzbar bleiben sie), Rezepte aktiver Saisons bekommen einen **moderaten Gewichts-Boost** (Faktor als Setting).
+
+Die Seed-Saisons für Österreich sind recherchiert (Research 2026-08-13, Details in [WF-009](./wayfinder/WF-009-season-calendar.md)):
+
+- **Elf Zutaten, acht Saisons** — u.a. Bärlauch (Mitte März–Anfang Mai), Spargel (April–24. Juni), Erdbeeren (Mai–Juli), Kirschen (Ende Mai–Juli), Marillen (Juli–Mitte August), Schwammerl (Juni–Oktober), Zwetschken (Juli–September), Paradeiser/Paprika (Juli–Oktober), Kürbis (August–November), Kraut (Juni–November frisch).
+- **Grenzfälle sind entschieden:** Kürbis nach Ernte statt Lagerdauer, Tomaten/Paprika ohne beheiztes Glashaus, Kraut wahlweise als kulinarische Herbst/Winter-Saison — jeweils mit Seed-Empfehlung in der Findings-Datei.
+- **Quellenlage:** Freiland-Monate primär aus dem Saisonkalender der umweltberatung (Stand 2024, trennt unbeheizten Anbau von Lagerware), Spargel und Marille direkt von der Landwirtschaftskammer.
+
 ## Fog of War — noch zu spezifizieren
 
-- Nichts Offenes aus dem Rezept-Bereich. Als Nächstes stehen Plan-Generator und Einkaufsliste an, beide sind spezifiziert.
+- **Saison-Badges** auf Rezeptliste und Plan-Karten — ob und wie die Saison dort sichtbar wird, entscheidet sich sinnvoll erst nach dem UI-Prototyp ([WF-007](./wayfinder/WF-007-seasons-ui.md)).
+- (Die Erst-Befüllung des Bestands ist mit den Seed-Daten aus WF-009 greifbar geworden und lebt jetzt als Ticket [WF-011](./wayfinder/WF-011-season-backfill.md).)
 
 ## Out of scope
 
@@ -74,3 +94,8 @@ Der Rezept-Import kommt aus dem Cookidoo-Link (2026-08-05, Details in [SPEC.md](
 - [WF-004: Rotations-Algorithmus detaillieren](./wayfinder/WF-004-rotation-algorithm.md) — `grilling` ✅ resolved (siehe [SPEC.md](./SPEC.md))
 - [WF-005: UI/UX Wireframes — Plan-Generator & Einkaufsliste](./wayfinder/WF-005-ui-wireframes.md) — `prototype` ✅ resolved
 - [WF-006: Rezept-Editor UI & Workflow](./wayfinder/WF-006-recipe-editor.md) — `prototype` ✅ resolved
+- [WF-007: Saisons-UI — Bereich, Schalter, Editor-Markierung, Aktivierungs-Vorschlag](./wayfinder/WF-007-seasons-ui.md) — `prototype`
+- [WF-008: Saison im Generator — Boost-Faktor, Pool-Ausschluss, Fallback](./wayfinder/WF-008-season-generator.md) — `grilling`
+- [WF-009: Saisonkalender Österreich als Seed-Daten](./wayfinder/WF-009-season-calendar.md) — `research` ✅ resolved
+- [WF-010: SPEC.md um das Saison-Kapitel erweitern](./wayfinder/WF-010-season-spec.md) — `task`, blockiert durch WF-007 + WF-008
+- [WF-011: Erst-Befüllung — Bestand den Saisons zuordnen](./wayfinder/WF-011-season-backfill.md) — `grilling`, blockiert durch WF-007
