@@ -31,7 +31,7 @@ was die übrige App tut, das ist keine Entscheidung für dieses Ticket.
 - [x] Das ⋯-Menü erlaubt Streichen und zeigt die Gerichte, aus denen die Position kommt
 - [x] Gestrichenes ist als „haben wir" erkennbar und vom Abgehakten unterscheidbar
 - [x] Freitext-Einträge lassen sich anlegen, abhaken, streichen und löschen
-- [ ] Der Druck (oder die Druckvorschau) zeigt die Liste ohne Navigation und Bedienelemente
+- [x] Der Druck (oder die Druckvorschau) zeigt die Liste ohne Navigation und Bedienelemente
 - [x] Am Desktop ab 900 px funktioniert alles ebenso, ohne zweiten Codepfad
 
 ## Comments
@@ -46,3 +46,11 @@ Browser-Werkzeuge dieser Session können keine Druckvorschau rendern. Geprüft i
 nur, dass die Regeln fehlerfrei geparst werden und ihre Selektoren die
 vorhandenen Elemente treffen. Ein Blick mit ⌘P im Einkauf-Bereich schließt den
 Punkt.
+
+**2026-08-13, Agent:** Der Haken ist gesetzt. Geprüft mit Playwright über
+`emulateMedia({ media: "print" })` gegen den gebauten Stand: die Liste steht auf
+Weiß, Tab-Leiste, ⋯-Buttons, Freitext-Feld und „Hinzufügen" fehlen, die Kästchen
+und der Zähler bleiben. Bei 1280 px und bei 390 px dasselbe Bild. Ein offener
+⋯-Dialog verschwindet mit, weil `.sheet` im Backdrop `.sheet-back` liegt.
+Die Zutat, die als „haben wir" gestrichen ist, druckt sehr blass — auf Papier
+gewollt, sie soll nicht gekauft werden.
