@@ -3,7 +3,7 @@ ticket_id: WF-011
 title: "Erst-Befüllung: bestehende Zutaten und Rezepte den Saisons zuordnen"
 type: grilling
 status: open
-blocked_by: [WF-007]
+blocked_by: []
 ---
 
 ## Question
@@ -22,6 +22,8 @@ bekannten Zutaten-Namen zuordnen (Spargel → Spargelsaison), doch:
 - **Update-Verhalten:** Läuft der Seed nur bei leerer Saison-Tabelle, oder
   auch bei einem Add-on-Update, das neue Seed-Saisons mitbringt?
 
-Blockiert durch WF-007, weil die Zuordnungs-UI (Zutaten-Verwaltung,
-Rezept-Override) bestimmt, wie eine geführte Durchsicht überhaupt aussehen
-kann.
+Die Zuordnungs-UI steht mit [WF-007](./WF-007-seasons-ui.md): zugeordnet wird
+von der Zutat aus, in einer Tabelle im Saison-Bereich, und die Rezepte erben
+still — die Übersteuerung sitzt an der Zutatenzeile im Editor. Eine geführte
+Durchsicht hätte also keinen eigenen Ort und müsste sich einen nehmen; das ist
+die Frage, die dieses Ticket jetzt stellen kann.

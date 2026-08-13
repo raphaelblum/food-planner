@@ -64,6 +64,25 @@ Das Saison-Grundmodell steht (Charting-Grilling 2026-08-13, Detail landet über 
 - **Saisonalität hängt an der Zutat**, das Rezept **erbt** sie und kann **ab- und dazuwählen** (Dosenkürbis raus, Raclette → Winter rein).
 - **Generator:** Rezepte inaktiver Saisons fliegen aus dem Würfel-Pool (manuell ersetzbar bleiben sie), Rezepte aktiver Saisons bekommen einen **moderaten Gewichts-Boost** (Faktor als Setting).
 
+Die Saisons-UI steht (Prototyp 2026-08-13, Details in [WF-007](./wayfinder/WF-007-seasons-ui.md)):
+
+- **Die Saison bekommt einen eigenen Bereich** — ein vierter Navigationspunkt
+  neben Plan, Einkauf und Rezepte, am Handy als Tab, ab 900 px in der
+  Seitenleiste. Er öffnet auf dem Jahr: ein Balken je Saison über zwölf
+  Monatsspalten, mit einer Linie für den laufenden Monat.
+- **Der Balken ist der Schalter.** Was aktiv ist, liest man am Jahresbild ab
+  statt an einer Liste; die hinterlegten Monate färben den Balken, schalten aber
+  nichts.
+- **Zugeordnet wird von der Zutat aus** — eine Tabelle aller Zutaten mit einem
+  Auswahlfeld je Zeile, im selben Bereich. Im Rezept-Editor gibt es dafür
+  keinen eigenen Abschnitt: die geerbte Saison hängt an der Zutatenzeile, die
+  sie mitbringt, und wird dort gestrichen.
+- **Der Vorschlag drängt sich nicht in den Plan** — ein Punkt am
+  Navigationspunkt und eine Karte im Saison-Bereich; „Heuer nicht" setzt ein
+  Kennzeichen, das erst das Einschalten aufhebt.
+- Die drei Prototyp-Varianten liegen auf dem Branch
+  `prototype/wf-007-seasons-ui`, nicht auf `main`.
+
 Die Seed-Saisons für Österreich sind recherchiert (Research 2026-08-13, Details in [WF-009](./wayfinder/WF-009-season-calendar.md)):
 
 - **Elf Zutaten, acht Saisons** — u.a. Bärlauch (Mitte März–Anfang Mai), Spargel (April–24. Juni), Erdbeeren (Mai–Juli), Kirschen (Ende Mai–Juli), Marillen (Juli–Mitte August), Schwammerl (Juni–Oktober), Zwetschken (Juli–September), Paradeiser/Paprika (Juli–Oktober), Kürbis (August–November), Kraut (Juni–November frisch).
@@ -72,7 +91,12 @@ Die Seed-Saisons für Österreich sind recherchiert (Research 2026-08-13, Detail
 
 ## Fog of War — noch zu spezifizieren
 
-- **Saison-Badges** auf Rezeptliste und Plan-Karten — ob und wie die Saison dort sichtbar wird, entscheidet sich sinnvoll erst nach dem UI-Prototyp ([WF-007](./wayfinder/WF-007-seasons-ui.md)).
+- **Saison-Badges auf Plan-Karten** — für die Rezeptliste ist die Frage mit
+  [WF-007](./wayfinder/WF-007-seasons-ui.md) beantwortet (Name je aktiver
+  Saison an der Zeile), für die fertige Plan-Karte nicht: der Prototyp endet
+  beim Einstellungs-Schritt. Geht mit in [WF-010](./wayfinder/WF-010-season-spec.md).
+- **Ablehnen gegen Ausschalten** — WF-007 hat gezeigt, dass beides im Zeitraum
+  verschieden wirkt, aber nicht entschieden, ob es das soll. Ebenfalls WF-010.
 - (Die Erst-Befüllung des Bestands ist mit den Seed-Daten aus WF-009 greifbar geworden und lebt jetzt als Ticket [WF-011](./wayfinder/WF-011-season-backfill.md).)
 
 ## Out of scope
@@ -94,8 +118,8 @@ Die Seed-Saisons für Österreich sind recherchiert (Research 2026-08-13, Detail
 - [WF-004: Rotations-Algorithmus detaillieren](./wayfinder/WF-004-rotation-algorithm.md) — `grilling` ✅ resolved (siehe [SPEC.md](./SPEC.md))
 - [WF-005: UI/UX Wireframes — Plan-Generator & Einkaufsliste](./wayfinder/WF-005-ui-wireframes.md) — `prototype` ✅ resolved
 - [WF-006: Rezept-Editor UI & Workflow](./wayfinder/WF-006-recipe-editor.md) — `prototype` ✅ resolved
-- [WF-007: Saisons-UI — Bereich, Schalter, Editor-Markierung, Aktivierungs-Vorschlag](./wayfinder/WF-007-seasons-ui.md) — `prototype`
+- [WF-007: Saisons-UI — Bereich, Schalter, Editor-Markierung, Aktivierungs-Vorschlag](./wayfinder/WF-007-seasons-ui.md) — `prototype` ✅ resolved (Variante B: eigener Bereich)
 - [WF-008: Saison im Generator — Boost-Faktor, Pool-Ausschluss, Fallback](./wayfinder/WF-008-season-generator.md) — `grilling`
 - [WF-009: Saisonkalender Österreich als Seed-Daten](./wayfinder/WF-009-season-calendar.md) — `research` ✅ resolved
 - [WF-010: SPEC.md um das Saison-Kapitel erweitern](./wayfinder/WF-010-season-spec.md) — `task`, blockiert durch WF-007 + WF-008
-- [WF-011: Erst-Befüllung — Bestand den Saisons zuordnen](./wayfinder/WF-011-season-backfill.md) — `grilling`, blockiert durch WF-007
+- [WF-011: Erst-Befüllung — Bestand den Saisons zuordnen](./wayfinder/WF-011-season-backfill.md) — `grilling`
