@@ -22,10 +22,8 @@ import {
   shoppingList,
   type ShoppingLine,
 } from "./shopping.ts";
-import { isoWeek } from "./weeks.ts";
 
 const NOW = new Date("2026-08-06T12:00:00Z");
-const WEEK = isoWeek(NOW);
 
 /** One ingredient line of a recipe: name, amount, unit. */
 type Line = [string, number, string];
@@ -68,7 +66,7 @@ function categorize(db: DatabaseSync, ingredient: string, category: string): voi
 
 /** Every line of the list, headings dropped — for tests about the lines alone. */
 function lines(db: DatabaseSync): ShoppingLine[] {
-  return shoppingList(db, NOW)!.groups.flatMap((group) => group.lines);
+  return shoppingList(db)!.groups.flatMap((group) => group.lines);
 }
 
 /** A line the way it is read in the supermarket: „2× 200 g Tomaten". */
@@ -86,8 +84,6 @@ test("legt beim Übernehmen die Liste aus den Zutaten aller Gerichte an", () => 
 
   applyPlan(db, [entry(chili), entry(pudding, "breakfast")], NOW);
 
-  const list = shoppingList(db, NOW);
-  assert.equal(list?.week, WEEK);
   assert.deepEqual(lines(db).map(shown).sort(), [
     "1× 1 Dose Bohnen",
     "1× 200 g Tomaten",
@@ -190,7 +186,7 @@ test("gruppiert nach Kategorie in der Reihenfolge des Wegs durch den Laden", () 
   // Nicht alphabetisch: „Sonstiges" stünde sonst vor „Vorrat" — und es steht
   // am Ende, auch hinter einer Kategorie, die hier niemand kennt.
   assert.deepEqual(
-    shoppingList(db, NOW)?.groups.map((group) => [group.category, group.lines.length]),
+    shoppingList(db)?.groups.map((group) => [group.category, group.lines.length]),
     [
       ["Obst & Gemüse", 1],
       ["Kühlregal", 1],
@@ -219,7 +215,7 @@ test("nimmt den Weg durch den Laden aus den Einstellungen", () => {
   applyPlan(db, [entry(chili)], NOW);
 
   assert.deepEqual(
-    shoppingList(db, NOW)?.groups.map((group) => group.category),
+    shoppingList(db)?.groups.map((group) => group.category),
     ["Tiefkühl", "Vorrat"],
   );
 });
@@ -243,10 +239,10 @@ test("stellt das Unsortierte dorthin, wo die Einstellungen es nennen", () => {
   );
 
   applyPlan(db, [entry(chili)], NOW);
-  addManualLine(db, "Klopapier", NOW);
+  addManualLine(db, "Klopapier");
 
   assert.deepEqual(
-    shoppingList(db, NOW)?.groups.map((group) => group.category),
+    shoppingList(db)?.groups.map((group) => group.category),
     ["Obst & Gemüse", "Tiefkühl", "Sonstiges", "Vorrat"],
   );
 });
@@ -255,7 +251,7 @@ test("kennt ohne Plan für die Woche keine Liste", () => {
   const db = emptyDb();
   addRecipe(db, "Chili", [["Tomaten", 200, "g"]]);
 
-  assert.equal(shoppingList(db, NOW), null);
+  assert.equal(shoppingList(db), null);
 });
 
 test("liest die gespeicherte Liste und berechnet sie nicht bei jedem Aufruf neu", () => {
@@ -368,7 +364,7 @@ test("hängt einen Freitext-Eintrag an das Ende der Liste", () => {
   const db = emptyDb();
   listWith(db, ["Tomaten", 200, "g"]);
 
-  addManualLine(db, "Klopapier", NOW);
+  addManualLine(db, "Klopapier");
 
   const all = lines(db);
   assert.deepEqual(all.map((line) => line.name), ["Tomaten", "Klopapier"]);
@@ -385,9 +381,9 @@ test("stellt den Freitext unter dieselbe Überschrift wie das Unsortierte", () =
   listWith(db, ["Tomaten", 200, "g"]);
   categorize(db, "Tomaten", "Obst & Gemüse");
 
-  addManualLine(db, "Klopapier", NOW);
+  addManualLine(db, "Klopapier");
 
-  const groups = shoppingList(db, NOW)!.groups;
+  const groups = shoppingList(db)!.groups;
   assert.deepEqual(
     groups.map((group) => [group.category, group.lines.map((line) => line.name)]),
     [
@@ -400,7 +396,7 @@ test("stellt den Freitext unter dieselbe Überschrift wie das Unsortierte", () =
 test("hakt und streicht einen Freitext-Eintrag wie jede andere Zeile", () => {
   const db = emptyDb();
   listWith(db, ["Tomaten", 200, "g"]);
-  addManualLine(db, "Klopapier", NOW);
+  addManualLine(db, "Klopapier");
   const manual = lines(db)[1]!;
 
   setLineState(db, manual.id, { checked: true, struck: true });
@@ -413,7 +409,7 @@ test("hakt und streicht einen Freitext-Eintrag wie jede andere Zeile", () => {
 test("entfernt einen Freitext-Eintrag wieder", () => {
   const db = emptyDb();
   listWith(db, ["Tomaten", 200, "g"]);
-  addManualLine(db, "Klopapier", NOW);
+  addManualLine(db, "Klopapier");
 
   removeManualLine(db, lines(db)[1]!.id);
 
@@ -433,14 +429,14 @@ test("nimmt ohne Plan für die Woche keinen Freitext an", () => {
   const db = emptyDb();
   addRecipe(db, "Chili", [["Tomaten", 200, "g"]]);
 
-  assert.match(refusal(() => addManualLine(db, "Klopapier", NOW)), /keinen Plan/);
+  assert.match(refusal(() => addManualLine(db, "Klopapier")), /keinen Plan/);
 });
 
 test("nimmt keinen leeren Freitext an", () => {
   const db = emptyDb();
   listWith(db, ["Tomaten", 200, "g"]);
 
-  assert.match(refusal(() => addManualLine(db, "   ", NOW)), /Eintrag fehlt/);
+  assert.match(refusal(() => addManualLine(db, "   ")), /Eintrag fehlt/);
   assert.equal(lines(db).length, 1);
 });
 
@@ -450,13 +446,13 @@ test("überlebt mit Häkchen und Freitext den Neustart", () => {
   try {
     const before = openDb(path);
     applyPlan(before, [entry(addRecipe(before, "Chili", [["Tomaten", 200, "g"]]))], NOW);
-    const line = shoppingList(before, NOW)!.groups[0]!.lines[0]!;
+    const line = shoppingList(before)!.groups[0]!.lines[0]!;
     setLineState(before, line.id, { checked: true });
-    addManualLine(before, "Klopapier", NOW);
+    addManualLine(before, "Klopapier");
     before.close();
 
     const after = openDb(path);
-    const all = shoppingList(after, NOW)!.groups.flatMap((group) => group.lines);
+    const all = shoppingList(after)!.groups.flatMap((group) => group.lines);
     after.close();
 
     assert.deepEqual(
@@ -477,7 +473,7 @@ test("nimmt dem ersetzten Plan auch die Häkchen und den Freitext", () => {
   const sugo = addRecipe(db, "Sugo", [["Basilikum", 1, "Bund"]]);
   applyPlan(db, [entry(chili)], NOW);
   setLineState(db, only(db).id, { checked: true });
-  addManualLine(db, "Klopapier", NOW);
+  addManualLine(db, "Klopapier");
 
   applyPlan(db, [entry(sugo)], NOW);
 

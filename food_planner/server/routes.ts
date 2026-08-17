@@ -6,7 +6,7 @@ import { deleteUnit, listUnits, renameUnit, reorderUnits } from "./units.ts";
 import { importCookidoo } from "./cookidoo.ts";
 import { HttpError, readJson } from "./http.ts";
 import { drawDraft, drawSlot, type SlotRequest, type TimeCategory } from "./draw.ts";
-import { applyPlan, currentPlan, type PlanEntry } from "./plan.ts";
+import { applyPlan, currentPlan, planHistory, type PlanEntry } from "./plan.ts";
 import { createRouter, type Router } from "./router.ts";
 import {
   addManualLine,
@@ -117,20 +117,25 @@ export function apiRouter(db: DatabaseSync): Router {
       return { recipe: recipe ?? null };
     },
 
-    // The plan of the running week — null until a draft has been applied.
+    // The last applied plan, current until the next handover — null until a
+    // draft has been applied.
     "GET /api/plan": () => currentPlan(db),
 
+    // The plans before the current one, newest first — the weeks still being
+    // cooked from, and everything before them.
+    "GET /api/plan/history": () => planHistory(db),
+
     // Answers with the shopping list as well: applying leads straight into the
-    // shopping area, and one round trip can't land in a week the plan didn't.
+    // shopping area, and one round trip can't answer with a list the plan
+    // didn't write.
     "POST /api/plan": async (req) => {
       const body = await readJson<{ items?: unknown }>(req);
-      const now = new Date();
-      const plan = applyPlan(db, readEntries(body.items), now);
-      return { plan, shopping: shoppingList(db, now) };
+      const plan = applyPlan(db, readEntries(body.items));
+      return { plan, shopping: shoppingList(db) };
     },
 
-    // The list of the running week, written when the plan was applied — null
-    // as long as there is no plan to shop for.
+    // The list of the current plan, written when it was applied — null as long
+    // as there is no plan to shop for.
     "GET /api/shopping": () => shoppingList(db),
 
     // The three writes of the shopping trip all answer with the whole list:

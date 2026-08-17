@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "npm run dev:server & npm run dev:web",
-    "dev:server": "node --experimental-strip-types --watch server/index.ts",
+    "dev:server": "PORT=8099 node --experimental-strip-types --watch server/index.ts",
     "dev:web": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
     "start": "node --experimental-strip-types server/index.ts",

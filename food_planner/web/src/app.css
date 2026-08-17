@@ -382,6 +382,44 @@ a.icon-button {
   text-decoration: none;
 }
 
+/* ---- The weeks before this one (issue 09) ---- */
+
+/* The way into the history: quiet, under the cards, not in the head. */
+.history-link {
+  align-self: center;
+  padding: 10px;
+}
+
+/* One past week, in the plan card's clothes — read-only, so no handles but
+   the recipe links. */
+.history-week {
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.history-head {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.history-name {
+  font-size: 15px;
+}
+
 /* The free choice: as long as the sheet allows, then it scrolls. */
 .pick-list {
   display: flex;

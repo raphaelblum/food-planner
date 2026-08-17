@@ -46,3 +46,18 @@ Einkaufsliste wechseln von „Plan der laufenden ISO-Woche" auf „zuletzt
 `cook_events` bleiben unangetastet.
 
 ## Comments
+
+**17.08.2026 — umgesetzt.** `currentPlan` und die Einkaufsliste hängen jetzt am
+zuletzt übernommenen Plan statt an der ISO-Woche (`server/plan.ts`,
+`server/shopping.ts`); `GET /api/plan/history` liefert alle Pläne davor,
+neueste zuerst. Die Plan-Seite heißt nach dem Übernahmedatum
+(`appliedFrom` in `web/src/api.ts`), darunter führt „Frühere Wochen ›" zur
+neuen `web/src/HistoryPage.tsx` — Label, Rezeptnamen, ↗-Link wie auf der
+Plan-Karte (Ticket 10). Nebenbei: `dev:server` pinnt seinen Port jetzt auf
+8099, damit ein von außen gesetztes `PORT` (z. B. durch ein Preview-Tool) den
+API-Server nicht auf den Vite-Port schiebt.
+
+Geprüft an einer Kopie der echten dev.db: der W33-Plan (übernommen Mi, 12.08.)
+war vor dem Fix aus der Sicht gefallen und ist wieder da; nach Übernahme eines
+zweiten Plans zeigt die Historie den alten mit allen vier Gerichten, das ↗ nur
+bei hinterlegtem Link, und die Einkaufsseite die Liste des neuen Plans.

@@ -1,11 +1,14 @@
 // The plan area as the step flow from WF-005: settings, then draft, then the
-// plan of the week. The draft is drawn on the server (the cook history lives
+// applied plan. The draft is drawn on the server (the cook history lives
 // there) and stays in the browser until it is applied; from then on the area
-// shows what is being cooked this week, until the user generates anew.
+// shows what is being cooked, until the next plan takes over — not until
+// Monday (issue 09).
 import { useState } from "react";
+import { HistoryPage } from "./HistoryPage.tsx";
 import {
   activeCategory,
   api,
+  appliedFrom,
   message,
   totalCategory,
   type Applied,
@@ -66,7 +69,7 @@ export function PlanPage(props: {
   /** null = still setting up. The draft lives in App so it survives a tab. */
   draft: Draft | null;
   onDraft: (draft: Draft | null) => void;
-  /** The plan of the running week, null until one has been applied. */
+  /** The last applied plan, null until one has been applied. */
   plan: WeekPlan | null;
   /** Takes the plan and its fresh shopping list, and leads on into the shopping area. */
   onApplied: (applied: Applied) => void;
@@ -87,6 +90,9 @@ export function PlanPage(props: {
   // "Neu generieren" with nothing generated yet is a half step and doesn't
   // need to outlive a look into another area — unlike the draft.
   const [showGenerator, setShowGenerator] = useState(false);
+  // The weeks before this one, a subpage of the area (issue 09). Like the
+  // generator it is a way of looking, not state worth keeping across areas.
+  const [showHistory, setShowHistory] = useState(false);
 
   const setCount = (count: number) => {
     if (count < 1 || count > MAX_MAINS) return;
@@ -174,13 +180,20 @@ export function PlanPage(props: {
     }
   };
 
-  // The plan of the week wins over the generator: once it stands, this is what
+  if (showHistory) {
+    return <HistoryPage onBack={() => setShowHistory(false)} />;
+  }
+
+  // The applied plan wins over the generator: once it stands, this is what
   // the area is about until the user asks for a new one.
   if (plan && !draft && !showGenerator) {
     return (
       <div className="page">
         <div className="page-head">
-          <h1>Diese Woche</h1>
+          {/* The plan is named after its shopping day, not after a calendar
+              week — its real span is "until the next one", and that has no
+              date to print. */}
+          <h1>{appliedFrom(plan.appliedAt)}</h1>
           <button className="bar-link" onClick={() => setShowGenerator(true)}>
             Neu generieren
           </button>
@@ -189,6 +202,10 @@ export function PlanPage(props: {
         {plan.items.map((item) => (
           <Card key={item.recipe.id} type={item.slotType} recipe={item.recipe} settings={settings} />
         ))}
+
+        <button className="bar-link history-link" onClick={() => setShowHistory(true)}>
+          Frühere Wochen ›
+        </button>
       </div>
     );
   }

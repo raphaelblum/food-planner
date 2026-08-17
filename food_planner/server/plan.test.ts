@@ -11,7 +11,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { openDb } from "./db.ts";
 import { drawDraft } from "./draw.ts";
 import { HttpError } from "./http.ts";
-import { applyPlan, currentPlan, type PlanEntry } from "./plan.ts";
+import { applyPlan, currentPlan, planHistory, type PlanEntry } from "./plan.ts";
 import type { RecipeType } from "./recipes.ts";
 import { isoWeek } from "./weeks.ts";
 
@@ -92,11 +92,32 @@ test("schreibt pro Gericht ein Koch-Event auf diese Woche", () => {
   );
 });
 
-test("kennt für eine Woche ohne Plan keinen Plan", () => {
+test("kennt vor der ersten Übernahme keinen Plan", () => {
   const db = emptyDb();
   addRecipe(db, "Chili");
 
-  assert.equal(currentPlan(db, NOW), null);
+  assert.equal(currentPlan(db), null);
+});
+
+test("der zuletzt übernommene Plan bleibt aktuell, auch über die Wochengrenze", () => {
+  const db = emptyDb();
+  const chili = addRecipe(db, "Chili");
+
+  // Applied in a past week: before issue 09 this plan fell out of sight on
+  // Monday; now it stays until the next handover.
+  applyPlan(db, [entry(chili)], LAST_WEEK);
+
+  assert.deepEqual(currentPlan(db)?.items.map((item) => item.recipe.name), ["Chili"]);
+});
+
+test("nennt den Plan nach seiner Übernahme", () => {
+  const db = emptyDb();
+  const chili = addRecipe(db, "Chili");
+
+  const applied = applyPlan(db, [entry(chili)], NOW);
+
+  assert.match(applied.appliedAt, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  assert.equal(currentPlan(db)?.appliedAt, applied.appliedAt);
 });
 
 test("holt den Plan der Woche nach einem Neustart aus der Datenbank", () => {
@@ -108,7 +129,7 @@ test("holt den Plan der Woche nach einem Neustart aus der Datenbank", () => {
     before.close();
 
     const after = openDb(path);
-    const plan = currentPlan(after, NOW);
+    const plan = currentPlan(after);
     after.close();
 
     assert.equal(plan?.week, WEEK);
@@ -128,7 +149,7 @@ test("ersetzt beim zweiten Übernehmen den Plan der Woche samt Koch-Events", () 
 
   assert.equal(countRows(db, "plans"), 1);
   assert.equal(countRows(db, "plan_items"), 1);
-  assert.deepEqual(currentPlan(db, NOW)?.items.map((item) => item.recipe.name), ["Lasagne"]);
+  assert.deepEqual(currentPlan(db)?.items.map((item) => item.recipe.name), ["Lasagne"]);
   // Ohne das Zurücknehmen zählte eine Korrektur das Chili als gekocht mit.
   assert.equal(countRows(db, "cook_events"), 1);
   assert.equal(countRows(db, "cook_events", "recipe_id = ?", String(lasagne)), 1);
@@ -147,11 +168,39 @@ test("lässt Plan und Koch-Events früherer Wochen stehen", () => {
   assert.equal(countRows(db, "cook_events", "week = ?", WEEK), 1);
 });
 
+test("die Historie zeigt alle Pläne vor dem aktuellen, neueste zuerst", () => {
+  const db = emptyDb();
+  const chili = addRecipe(db, "Chili");
+  const lasagne = addRecipe(db, "Lasagne");
+  const pudding = addRecipe(db, "Chia-Pudding", "breakfast");
+  db.prepare("UPDATE recipes SET link = ? WHERE id = ?").run("https://cookidoo.at/r/1", chili);
+
+  applyPlan(db, [entry(chili), entry(pudding, "breakfast")], LAST_WEEK);
+  applyPlan(db, [entry(lasagne)], NOW);
+
+  const history = planHistory(db);
+  assert.equal(history.length, 1);
+  assert.deepEqual(
+    history[0]!.items.map((item) => [item.slotType, item.name, item.link]),
+    [
+      ["main", "Chili", "https://cookidoo.at/r/1"],
+      ["breakfast", "Chia-Pudding", null],
+    ],
+  );
+});
+
+test("die Historie ist leer, solange nur der aktuelle Plan existiert", () => {
+  const db = emptyDb();
+  applyPlan(db, [entry(addRecipe(db, "Chili"))], NOW);
+
+  assert.deepEqual(planHistory(db), []);
+});
+
 test("übernimmt kein Rezept, das es nicht gibt", () => {
   const db = emptyDb();
 
   assert.equal(refusal(() => applyPlan(db, [entry(404)], NOW)), "unknown recipe 404");
-  assert.equal(currentPlan(db, NOW), null);
+  assert.equal(currentPlan(db), null);
 });
 
 test("lässt dasselbe Rezept nicht zweimal in einen Plan", () => {

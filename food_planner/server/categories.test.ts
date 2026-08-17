@@ -40,7 +40,7 @@ function ingredientId(db: DatabaseSync, name: string): number {
 
 /** The headings of the list with the lines under them. */
 function headings(db: DatabaseSync): [string, string[]][] {
-  return shoppingList(db, NOW)!.groups.map((group) => [
+  return shoppingList(db)!.groups.map((group) => [
     group.category,
     group.lines.map((line) => line.name),
   ]);
@@ -85,7 +85,7 @@ test("behält die Kategorie für die Einkaufsliste der nächsten Woche", () => {
   applyPlan(db, [{ recipeId: 1, slotType: "main" }], next);
 
   assert.deepEqual(
-    shoppingList(db, next)!.groups.map((group) => group.category),
+    shoppingList(db)!.groups.map((group) => group.category),
     ["Obst & Gemüse"],
   );
 });

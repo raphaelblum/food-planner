@@ -37,7 +37,7 @@ export function App() {
   // it sits here rather than in PlanPage.
   const [draft, setDraft] = useState<Draft | null>(null);
 
-  // Read at startup, which is what makes a reload land on the plan of the week
+  // Read at startup, which is what makes a reload land on the current plan
   // instead of on an empty generator.
   const [plan, setPlan] = useState<WeekPlan | null>(null);
   // Applying fills this, and ShoppingPage reads it fresh whenever the area is

@@ -1,12 +1,12 @@
-// The shopping list of a week. It is written once, when the plan is applied,
-// and read back unchanged from then on — the ticks and strikes of the shopping
-// trip live on these rows, so recomputing the list on every read would throw
-// them away.
+// The shopping list of the current plan. It is written once, when the plan is
+// applied, and read back unchanged from then on — the ticks and strikes of the
+// shopping trip live on these rows, so recomputing the list on every read would
+// throw them away. When the next plan takes over, its list takes over with it;
+// the old one stays in the database but is shown nowhere (issue 09).
 import type { DatabaseSync } from "node:sqlite";
 import { listCategories, UNSORTED } from "./categories.ts";
 import { httpMessage } from "./http.ts";
 import type { PlanItem } from "./plan.ts";
-import { isoWeek } from "./weeks.ts";
 
 /**
  * One line of the list: `count` is the multiplier, `2× 200 g Tomaten`. A
@@ -34,8 +34,6 @@ export interface ShoppingGroup {
 }
 
 export interface ShoppingList {
-  /** ISO week, e.g. `'2026-W32'`. */
-  week: string;
   groups: ShoppingGroup[];
 }
 
@@ -143,12 +141,12 @@ function flag(value: boolean | undefined): number | null {
  * without an ingredient it has no category to sort it into, so it shares the
  * heading of everything else uncategorized.
  */
-export function addManualLine(db: DatabaseSync, text: string, now = new Date()): void {
+export function addManualLine(db: DatabaseSync, text: string): void {
   const clean = text.trim();
   if (!clean) throw httpMessage(400, "Ein Eintrag fehlt.");
 
-  const planId = currentPlanId(db, now);
-  if (planId === null) throw httpMessage(409, "Für diese Woche gibt es noch keinen Plan.");
+  const planId = currentPlanId(db);
+  if (planId === null) throw httpMessage(409, "Es gibt noch keinen Plan.");
 
   const { next } = db
     .prepare("SELECT COALESCE(MAX(position), -1) + 1 AS next FROM shopping_items WHERE plan_id = ?")
@@ -175,18 +173,22 @@ export function removeManualLine(db: DatabaseSync, id: number): void {
 
 // ---- Reading ----
 
-/** The list of the week `now` falls in, or null while no plan has been applied. */
-export function shoppingList(db: DatabaseSync, now = new Date()): ShoppingList | null {
-  const planId = currentPlanId(db, now);
+/** The list of the current plan, or null while no plan has been applied. */
+export function shoppingList(db: DatabaseSync): ShoppingList | null {
+  const planId = currentPlanId(db);
   if (planId === null) return null;
-  return { week: isoWeek(now), groups: group(readLines(db, planId), listCategories(db)) };
+  return { groups: group(readLines(db, planId), listCategories(db)) };
 }
 
-/** The plan the list of the running week hangs off, or null while there is none. */
-function currentPlanId(db: DatabaseSync, now: Date): number | null {
-  const plan = db.prepare("SELECT id FROM plans WHERE week = ?").get(isoWeek(now)) as
-    | { id: number }
-    | undefined;
+/**
+ * The plan the list hangs off — the last applied one, like `currentPlan` in
+ * `plan.ts` (repeated here because a runtime import would close a cycle:
+ * `plan.ts` already imports `writeShoppingList` from this file).
+ */
+function currentPlanId(db: DatabaseSync): number | null {
+  const plan = db
+    .prepare("SELECT id FROM plans ORDER BY created_at DESC, id DESC LIMIT 1")
+    .get() as { id: number } | undefined;
   return plan?.id ?? null;
 }
 

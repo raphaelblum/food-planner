@@ -118,13 +118,22 @@ export interface PlanItem {
 }
 
 /**
- * The plan of a week, as it is stored. Unlike the draft this outlives the
- * browser — applying counts its dishes as cooked and can't be taken back.
+ * The plan, as it is stored. Unlike the draft this outlives the browser —
+ * applying counts its dishes as cooked and can't be taken back. It stays
+ * current until the next one is applied, not until Monday.
  */
 export interface WeekPlan {
-  /** ISO week, e.g. `'2026-W32'`. */
+  /** ISO week, e.g. `'2026-W32'` — rotation metadata, never shown. */
   week: string;
+  /** When the plan was applied, UTC, `'2026-08-14 18:03:12'` — its name in the UI. */
+  appliedAt: string;
   items: PlanItem[];
+}
+
+/** A plan before the current one, as the history shows it. */
+export interface HistoryEntry {
+  appliedAt: string;
+  items: { slotType: RecipeType; name: string; link: string | null }[];
 }
 
 /** One line of the shopping list: `count` is the multiplier, `2× 200 g Tomaten`. */
@@ -156,10 +165,8 @@ export interface ShoppingGroup {
   lines: ShoppingLine[];
 }
 
-/** The list of a week, as the server stored it when the plan was applied. */
+/** The list of the current plan, as the server stored it when it was applied. */
 export interface ShoppingList {
-  /** ISO week, e.g. `'2026-W32'`. */
-  week: string;
   groups: ShoppingGroup[];
 }
 
@@ -239,6 +246,8 @@ export const api = {
       body: JSON.stringify({ slot, exclude }),
     }),
   plan: () => request<WeekPlan | null>("api/plan"),
+  /** The plans before the current one, newest first. */
+  planHistory: () => request<HistoryEntry[]>("api/plan/history"),
   apply: (items: PlanEntry[]) =>
     request<Applied>("api/plan", { method: "POST", body: JSON.stringify({ items }) }),
   shopping: () => request<ShoppingList | null>("api/shopping"),
@@ -264,6 +273,21 @@ export const api = {
 /** An error as a page can put it in front of the user. */
 export function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * The name of a plan: the day it was applied, which is the shopping day —
+ * `"ab Fr., 14.08."`. The stored timestamp is UTC without a zone marker, so
+ * the `Z` goes back on before the browser turns it into local time.
+ */
+export function appliedFrom(appliedAt: string): string {
+  const date = new Date(appliedAt.replace(" ", "T") + "Z");
+  const day = new Intl.DateTimeFormat("de-AT", {
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+  }).format(date);
+  return `ab ${day}`;
 }
 
 /**
