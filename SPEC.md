@@ -5,6 +5,9 @@ Einkaufsliste und Rezept-Verwaltung. Tech-Stack und Deployment sind bewusst
 ausgeklammert (siehe WF-001/WF-002). Beschlossen in der Grilling-Session vom
 2026-08-05, aufgelöst damit WF-003 und WF-004.
 
+Das Kapitel [Saison](#saison) kam später dazu (Charting 2026-08-13,
+WF-007 bis WF-009, zusammengeführt in WF-010 am 2026-08-17).
+
 ## Nutzungskontext
 
 - 2 Personen, gemeinsames Rezept-Inventory, lokales Netzwerk, keine Auth.
@@ -110,19 +113,25 @@ noch nie in einem Plan vorkamen (Fehleingaben).
 
 ### Auswahl-Algorithmus (gewichteter Zufall)
 
-Gilt identisch für Hauptgerichte und Frühstück, jeweils auf dem eigenen Pool:
+Gilt identisch für Hauptgerichte und Frühstück, jeweils auf dem eigenen Pool.
+Der einzige Unterschied betrifft die Saison: der Saison-Ausschluss in Schritt 1
+und der Boost in Schritt 3 gelten **nur für Hauptgerichte** (siehe
+[Saison](#saison)).
 
 1. **Kandidaten** = alle nicht archivierten Rezepte des passenden Typs, die die
-   Slot-Filter erfüllen.
+   Slot-Filter erfüllen. Bei Hauptgerichten fällt hier auch alles heraus, von
+   dessen wirksamen Saisons nicht **jede** aktiv ist.
 2. **Harte Sperre:** Rezepte, die in den letzten **2 Wochen** gekocht wurden
    (laut Koch-Events), werden ausgeschlossen.
-3. **Gewicht** = `min(wochen_seit_letztem_kochen, 12)²`.
+3. **Gewicht** = `min(wochen_seit_letztem_kochen, 12)²`, bei Hauptgerichten mit
+   mindestens einer Saison **× Saison-Boost** (Default 2).
    Nie gekochte Rezepte zählen neutral wie 4 Wochen (Gewicht 16).
 4. **Ziehung:** gewichteter Zufall ohne Zurücklegen (ein Rezept höchstens
    einmal pro Plan).
 5. **Fallback:** Ist der Kandidaten-Pool leer (Filter zu streng bei kleinem
    Pool), wird das am längsten nicht gekochte passende Rezept genommen; die
-   2-Wochen-Sperre fällt dabei als letztes.
+   2-Wochen-Sperre fällt dabei als letztes. **Der Saison-Ausschluss fällt
+   nie** — eher bleibt ein Slot leer.
 
 Keine weiteren Sonderregeln (insbesondere keine Obergrenze für nie gekochte
 Rezepte pro Plan).
@@ -130,10 +139,10 @@ Rezepte pro Plan).
 ### Entwurf → Übernahme
 
 1. Der Generator zeigt einen **Plan-Entwurf**.
-2. Pro Gericht: **„Neu würfeln“** (zieht mit denselben Filtern/Gewichten neu;
-   bereits gezeigte Rezepte kommen in diesem Entwurf nicht wieder) oder
-   **„Manuell ersetzen“** (freie Wahl aus der Rezeptliste, darf auch die
-   2-Wochen-Sperre ignorieren).
+2. Pro Gericht: **„Neu würfeln“** (zieht mit denselben Filtern/Gewichten neu,
+   Saison-Regeln eingeschlossen; bereits gezeigte Rezepte kommen in diesem
+   Entwurf nicht wieder) oder **„Manuell ersetzen“** (freie Wahl aus der
+   Rezeptliste, darf auch die 2-Wochen-Sperre und die Saison ignorieren).
 3. **„Plan übernehmen“** macht den Entwurf zum Plan der Woche und erzeugt die
    Einkaufsliste.
 4. **Übernahme = gekocht:** Beim Übernehmen wird pro Gericht ein Koch-Event
@@ -141,6 +150,143 @@ Rezepte pro Plan).
    „doch nicht gekocht“-Korrektur.
 5. Erneutes Übernehmen in derselben Woche **ersetzt** den bestehenden Plan;
    dessen Koch-Events werden zurückgenommen.
+
+## Saison
+
+Der Plan soll im Mai nach Spargel und im Oktober nach Kürbis greifen, ohne dass
+jemand eine Liste pflegt. Dafür gibt es **Saisons**: benannte Zeiträume, die von
+Hand geschaltet werden und den Würfel beeinflussen.
+
+### Die Saison als Entität
+
+- Eine Saison hat einen **Namen** („Spargelsaison“), einen **Aktiv-Zustand** und
+  optional einen **Monats-Zeitraum** (von–bis).
+- **Geschaltet wird ausschließlich von Hand.** Der Zeitraum schaltet nie
+  selbst; aus ihm macht die App nur einen Vorschlag (siehe unten). Damit bleibt
+  der Schalter die einzige Wahrheit darüber, was gilt — Witterung und Region
+  verschieben echte Saisons um Wochen, das kann kein Kalender wissen.
+- Ein Zeitraum darf **über den Jahreswechsel laufen** (September–Februar). Als
+  **Saison-Jahr** gilt dann das Kalenderjahr, in dem der Zeitraum beginnt.
+- Ein Zeitraum ist optional: eine Saison ohne Monate ist ein reiner
+  Handschalter und schlägt nie etwas vor.
+
+### Zuordnung: Zutat trägt, Rezept erbt
+
+- **Saisonalität hängt an der Zutat.** Einer Zutat wird ihre Saison zugeordnet
+  (Spargel → Spargelsaison); eine Zutat hat höchstens eine.
+- **Das Rezept erbt** die Saisons seiner Zutaten. Es hat kein eigenes
+  Saison-Feld, sondern nur **Übersteuerungen** in zwei Richtungen:
+  - **Abwählen**, wo das Erben falsch ist (Dosenkürbis im Suppenrezept ist
+    ganzjährig zu haben, also raus mit der Kürbissaison).
+  - **Dazuwählen**, wo keine Zutat sie mitbringt (Raclette gehört in den
+    Winter, ohne dass eine seiner Zutaten saisonal wäre).
+- Die **wirksame Saison-Menge** eines Rezepts ist damit: geerbt aus den
+  Zutaten, minus Abwahl, plus Zusatz. Sie ist das, worauf der Generator schaut.
+
+### Aktivierung und Vorschlag
+
+- **Fällig zum Einschalten** ist eine Saison, wenn der laufende Monat in ihrem
+  Zeitraum liegt, sie aus ist und sie für dieses Saison-Jahr nicht abgelehnt
+  wurde.
+- **Fällig zum Ausschalten** ist eine Saison, die noch an ist, obwohl der
+  laufende Monat außerhalb ihres Zeitraums liegt. Ohne diese Gegenrichtung
+  bliebe die Marillensaison bis zum nächsten Juli an.
+- Der Vorschlag erscheint als **Punkt am Navigationspunkt** und als **Karte im
+  Saison-Bereich**. Der Plan-Bereich bleibt frei davon — ein Banner im
+  Generator würde beim Kochen-Planen nach Verwaltung fragen.
+- **Ablehnen gilt für ein Saison-Jahr.** „Heuer nicht“ setzt das Kennzeichen,
+  ohne die Saison einzuschalten. **Eine Saison im Zeitraum auszuschalten setzt
+  dasselbe Kennzeichen** — beide Gesten sagen „nicht heuer“, und nach einem
+  bewussten Ausschalten nächste Woche wieder gefragt zu werden, wäre die App,
+  die widerspricht. Einschalten hebt das Kennzeichen auf.
+
+### Wirkung auf den Generator
+
+Vollständig in [Auswahl-Algorithmus](#auswahl-algorithmus-gewichteter-zufall);
+hier die Begründung:
+
+- **Ausschluss:** Ein Hauptgericht ist nur würfelbar, wenn **jede** Saison
+  seiner wirksamen Menge aktiv ist. Eine aktive rettet die inaktive Partnerin
+  nicht — der Spargel im Risotto wird nicht dadurch verfügbar, dass die
+  Erdbeeren es sind. Ein Rezept ohne Saison ist immer dabei.
+- **Der Ausschluss ist hart** und gibt anders als Sperre und Zeitfilter nie
+  nach: die beiden sind Wünsche, die Saison ist eine Tatsache über den Laden.
+  Eher bleibt eine Karte leer — dass ein Entwurf weniger Karten als Slots hat,
+  ist ohnehin erlaubt.
+- **Boost:** Multiplikator auf das fertige Rotationsgewicht, **einmal je
+  Rezept** statt je Saison. Saisonal ist ein Ja oder Nein, keine Menge; sonst
+  käme ein Rezept aus drei aktiven Saisons auf ×8 und füllte den Plan allein.
+- Der Faktor ist ein **zentral änderbarer Wert** (`rotation_season_boost`,
+  Default 2) neben den anderen Rotations-Knöpfen; **`1` schaltet den Boost ab**.
+  Zum Maß: bei ~40 Hauptgerichten, von denen 6 in Saison sind, steigt der
+  saisonale Anteil der Ziehung von ~15 % auf ~26 %.
+- **Frühstück bleibt unberührt** — kein Ausschluss, kein Boost. Der Pool ist zu
+  klein, um ihn zu beschneiden, und er hat aus demselben Grund schon keine
+  Zeitfilter. Eine Saison-Markierung an einem Frühstücks-Rezept ist reine
+  Anzeige.
+- **Neu würfeln** folgt denselben Regeln; bleibt nur Außer-Saison übrig,
+  antwortet es mit demselben Nichts wie bei einem unerfüllbaren Zeitfilter.
+- **Manuell ersetzen** erreicht weiter jedes Rezept.
+
+### Oberfläche
+
+- Die Saison hat einen **eigenen Bereich** — vierter Navigationspunkt neben
+  Plan, Einkauf und Rezepte, am Handy als Tab, ab 900 px in der Seitenleiste.
+- Er öffnet auf dem **Jahr**: ein Balken je Saison über zwölf Monatsspalten, mit
+  einer Linie für den laufenden Monat. **Der Balken ist der Schalter**, der
+  gefüllte Bereich der hinterlegte Zeitraum. Was aktiv ist, liest man am
+  Jahresbild ab statt an einer Liste.
+- **Zugeordnet wird von der Zutat aus**, als Tabelle aller Zutaten mit einem
+  Auswahlfeld je Zeile, im selben Bereich hinter dem Umschalter
+  „Jahr / Zutaten“.
+- Im **Rezept-Editor** gibt es keinen Saison-Abschnitt: die geerbte Saison hängt
+  als Merkmal an der Zutatenzeile, die sie mitbringt, und wird dort gestrichen.
+  Eine Saison ohne saisonale Zutat kommt über eine eigene Zeile unter der
+  Zutatenliste dazu.
+- **Der Saison-Name steht an der Zeile bzw. Karte**, wo ein Rezept auftaucht: in
+  der Rezeptliste, auf der Entwurfs- und der Plan-Karte. Damit erklärt sich der
+  Boost, statt nach Glück auszusehen.
+- In der **Ersetzen-Liste** steht der Name einer inaktiven Saison gedämpft und
+  die Zeile ist abgeblendet, aber voll wählbar — sonst sähe der Unterschied
+  zwischen Würfel und Handauswahl wie ein Fehler aus.
+- **Leere Karten erklären sich:** der Entwurfs-Hinweis nennt, wie viele Rezepte
+  als außer Saison verworfen wurden („… gab es kein Rezept mehr — 5 Rezepte
+  sind außer Saison“), statt allein die Pool-Größe verantwortlich zu machen.
+
+### Seed-Saisons (Österreich)
+
+Ausgeliefert wird der recherchierte Freiland-Kalender (WF-009, Details und
+Quellen in `wayfinder/assets/WF-009-saisonkalender.md`). Alle Seed-Saisons
+starten **aus** — geschaltet wird von Hand, auch am ersten Tag.
+
+| Saison | Monate | Zutaten |
+|---|---|---|
+| Bärlauchsaison | März–Mai | Bärlauch |
+| Spargelsaison | April–Juni | Spargel |
+| Erdbeersaison | Mai–Juli | Erdbeeren |
+| Kirschensaison | Mai–Juli | Kirschen/Weichseln |
+| Schwammerlsaison | Juni–Oktober | Eierschwammerl, Steinpilze |
+| Marillensaison | Juli–August | Marillen |
+| Zwetschkensaison | Juli–September | Zwetschken |
+| Paradeisersaison | Juli–Oktober | Tomaten/Paradeiser |
+| Paprikasaison | Juli–Oktober | Paprika |
+| Kürbissaison | August–November | Kürbis |
+| Kraut- und Kohlsaison | September–Februar | Kraut/Kohl |
+
+- **Lagerware zählt nicht.** Kürbis wird nach der Ernte datiert, Tomaten und
+  Paprika ohne beheiztes Glashaus.
+- **Kraut ist die Ausnahme** und bewusst kulinarisch geschnitten: als
+  Lagergemüse ist es fast ganzjährig heimisch zu haben, der Sinn einer
+  schaltbaren Krautsaison sind deftige Herbst- und Wintergerichte. Sie ist
+  damit auch die einzige Saison, die den Jahreswechsel überschreitet, und die
+  einzige, die im Winter überhaupt etwas anbietet.
+- Paradeiser und Paprika bleiben **getrennte Saisons** trotz gleicher Monate:
+  die Saison hängt an der Zutat, und die beiden sollen einzeln schaltbar sein.
+
+**Noch offen:** wie der bestehende Bestand seine Zuordnung bekommt —
+Namens-Abgleich beim Seed, geführte Durchsicht der geerbten Rezepte,
+Seed-Verhalten beim App-Update. Das ist WF-011 und fehlt hier bewusst; der
+Rest des Kapitels steht ohne es.
 
 ## Einkaufsliste
 
@@ -172,8 +318,9 @@ Rezepte pro Plan).
 Entschieden in den Prototypen zu WF-005 und WF-006 (Details und Begründung
 dort):
 
-- Drei Bereiche — **Plan, Einkauf, Rezepte**. Am Handy als Tab-Leiste unten, am
-  Desktop ab 900 px als Seitenleiste; dieselbe Struktur, eine Media Query.
+- Vier Bereiche — **Plan, Einkauf, Rezepte, Saison**. Am Handy als Tab-Leiste
+  unten, am Desktop ab 900 px als Seitenleiste; dieselbe Struktur, eine Media
+  Query. Der Saison-Bereich kam mit WF-007 dazu (siehe [Saison](#saison)).
 - Der Generator ist ein **Schritt-Flow**: Einstellungen → Entwurf → Übernehmen.
   Übernehmen wechselt direkt in den Einkauf-Bereich.
 - Die Einkaufsliste ist auf **einhändige Bedienung im Supermarkt** ausgelegt:
@@ -189,6 +336,9 @@ dort):
 
 - Portions-Skalierung und Einheiten-Umrechnung
 - Tageszuordnung der Gerichte
+- **Automatisches Schalten der Saisons** nach Kalender, und Lagerware-Logik
+  („Kürbis gibt es eingelagert bis Februar“) — der Zeitraum schlägt vor, der
+  Mensch entscheidet
 - Anleitungstexte und Fotos
 - Vorrats-Inventar
 - Nährwert-Tracking, Auth, Mobile Apps und Rezept-Import aus anderen Portalen

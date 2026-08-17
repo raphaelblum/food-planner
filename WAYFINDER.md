@@ -103,19 +103,27 @@ Die Saison im Generator steht (Grilling 2026-08-17, Details in [WF-008](./wayfin
 
 Die Seed-Saisons für Österreich sind recherchiert (Research 2026-08-13, Details in [WF-009](./wayfinder/WF-009-season-calendar.md)):
 
-- **Elf Zutaten, acht Saisons** — u.a. Bärlauch (Mitte März–Anfang Mai), Spargel (April–24. Juni), Erdbeeren (Mai–Juli), Kirschen (Ende Mai–Juli), Marillen (Juli–Mitte August), Schwammerl (Juni–Oktober), Zwetschken (Juli–September), Paradeiser/Paprika (Juli–Oktober), Kürbis (August–November), Kraut (Juni–November frisch).
+- **Elf Zutaten, elf Saisons** (Schwammerl als eine) — u.a. Bärlauch (Mitte März–Anfang Mai), Spargel (April–24. Juni), Erdbeeren (Mai–Juli), Kirschen (Ende Mai–Juli), Marillen (Juli–Mitte August), Schwammerl (Juni–Oktober), Zwetschken (Juli–September), Paradeiser/Paprika (Juli–Oktober), Kürbis (August–November), Kraut (Juni–November frisch).
 - **Grenzfälle sind entschieden:** Kürbis nach Ernte statt Lagerdauer, Tomaten/Paprika ohne beheiztes Glashaus, Kraut wahlweise als kulinarische Herbst/Winter-Saison — jeweils mit Seed-Empfehlung in der Findings-Datei.
 - **Quellenlage:** Freiland-Monate primär aus dem Saisonkalender der umweltberatung (Stand 2024, trennt unbeheizten Anbau von Lagerware), Spargel und Marille direkt von der Landwirtschaftskammer.
 
+Das Saison-Kapitel steht in [SPEC.md](./SPEC.md) (WF-010, 2026-08-17). Drei
+Fragen fielen beim Schreiben an und sind dort mit entschieden:
+
+- **Der Saison-Name steht auch auf der Plan-Karte**, nicht nur an der
+  Rezeptzeile — sonst sieht der Boost nach Glück aus.
+- **Ausschalten im Zeitraum zählt als Ablehnen** und setzt dasselbe
+  Jahres-Kennzeichen wie „Heuer nicht“; Einschalten hebt es auf.
+- **Die Krautsaison wird kulinarisch geseedet** (September–Februar), weil Kraut
+  als Lagergemüse fast ganzjährig da ist. Sie ist damit die einzige Saison über
+  den Jahreswechsel und die einzige, die im Winter etwas anbietet.
+
 ## Fog of War — noch zu spezifizieren
 
-- **Saison-Badges auf Plan-Karten** — für die Rezeptliste ist die Frage mit
-  [WF-007](./wayfinder/WF-007-seasons-ui.md) beantwortet (Name je aktiver
-  Saison an der Zeile), für die fertige Plan-Karte nicht: der Prototyp endet
-  beim Einstellungs-Schritt. Geht mit in [WF-010](./wayfinder/WF-010-season-spec.md).
-- **Ablehnen gegen Ausschalten** — WF-007 hat gezeigt, dass beides im Zeitraum
-  verschieden wirkt, aber nicht entschieden, ob es das soll. Ebenfalls WF-010.
 - (Die Erst-Befüllung des Bestands ist mit den Seed-Daten aus WF-009 greifbar geworden und lebt jetzt als Ticket [WF-011](./wayfinder/WF-011-season-backfill.md).)
+- Danach ist nichts mehr offen, was die Umsetzung blockiert: die
+  Implementierungs-Tickets können unter `.scratch/` geschnitten werden wie beim
+  MVP.
 
 ## Out of scope
 
@@ -139,5 +147,5 @@ Die Seed-Saisons für Österreich sind recherchiert (Research 2026-08-13, Detail
 - [WF-007: Saisons-UI — Bereich, Schalter, Editor-Markierung, Aktivierungs-Vorschlag](./wayfinder/WF-007-seasons-ui.md) — `prototype` ✅ resolved (Variante B: eigener Bereich)
 - [WF-008: Saison im Generator — Boost-Faktor, Pool-Ausschluss, Fallback](./wayfinder/WF-008-season-generator.md) — `grilling` ✅ resolved (harter Ausschluss, Boost ×2 einmalig)
 - [WF-009: Saisonkalender Österreich als Seed-Daten](./wayfinder/WF-009-season-calendar.md) — `research` ✅ resolved
-- [WF-010: SPEC.md um das Saison-Kapitel erweitern](./wayfinder/WF-010-season-spec.md) — `task`, frei (WF-007 + WF-008 beide beantwortet)
+- [WF-010: SPEC.md um das Saison-Kapitel erweitern](./wayfinder/WF-010-season-spec.md) — `task` ✅ resolved (Kapitel „Saison“ in [SPEC.md](./SPEC.md))
 - [WF-011: Erst-Befüllung — Bestand den Saisons zuordnen](./wayfinder/WF-011-season-backfill.md) — `grilling`
