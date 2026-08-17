@@ -81,10 +81,13 @@ CREATE INDEX IF NOT EXISTS idx_cook_events_recipe ON cook_events(recipe_id, week
 
 -- One row per line item. count is the multiplier from counting identical
 -- line items — amounts are never summed or converted.
--- Either ingredient_id (from a recipe) or manual_text ("Klopapier").
+-- Either ingredient_id (from a recipe) or manual_text ("Klopapier"). A manual
+-- line belongs to no plan: it is a standing errand that survives handover and
+-- replacement until it is bought or struck (issue 11) — the second CHECK is
+-- that rule.
 CREATE TABLE IF NOT EXISTS shopping_items (
   id            INTEGER PRIMARY KEY,
-  plan_id       INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  plan_id       INTEGER REFERENCES plans(id) ON DELETE CASCADE,
   ingredient_id INTEGER REFERENCES ingredients(id),
   manual_text   TEXT,
   amount        REAL,
@@ -93,7 +96,8 @@ CREATE TABLE IF NOT EXISTS shopping_items (
   checked       INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
   struck        INTEGER NOT NULL DEFAULT 0 CHECK (struck IN (0, 1)),
   position      INTEGER NOT NULL DEFAULT 0,
-  CHECK ((ingredient_id IS NULL) <> (manual_text IS NULL))
+  CHECK ((ingredient_id IS NULL) <> (manual_text IS NULL)),
+  CHECK ((manual_text IS NULL) = (plan_id IS NOT NULL))
 );
 
 CREATE INDEX IF NOT EXISTS idx_shopping_items_plan ON shopping_items(plan_id);

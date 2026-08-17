@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { CATEGORIES_KEY } from "./categories.ts";
 import { openDb } from "./db.ts";
 import { HttpError } from "./http.ts";
@@ -467,15 +467,110 @@ test("überlebt mit Häkchen und Freitext den Neustart", () => {
   }
 });
 
-test("nimmt dem ersetzten Plan auch die Häkchen und den Freitext", () => {
+test("nimmt dem ersetzten Plan die Häkchen, aber offener Freitext bleibt", () => {
   const db = emptyDb();
   const chili = addRecipe(db, "Chili", [["Tomaten", 200, "g"]]);
   const sugo = addRecipe(db, "Sugo", [["Basilikum", 1, "Bund"]]);
   applyPlan(db, [entry(chili)], NOW);
-  setLineState(db, only(db).id, { checked: true });
+  setLineState(db, lines(db)[0]!.id, { checked: true });
   addManualLine(db, "Klopapier");
 
   applyPlan(db, [entry(sugo)], NOW);
 
-  assert.deepEqual(lines(db).map((line) => [line.name, line.checked]), [["Basilikum", false]]);
+  // Das eben eingetippte Klopapier verschwindet nicht mit der Korrektur.
+  assert.deepEqual(lines(db).map((line) => [line.name, line.checked]), [
+    ["Basilikum", false],
+    ["Klopapier", false],
+  ]);
+});
+
+test("offener Freitext überlebt die Ablöse durch den Plan der nächsten Woche", () => {
+  const db = emptyDb();
+  const chili = addRecipe(db, "Chili", [["Tomaten", 200, "g"]]);
+  const sugo = addRecipe(db, "Sugo", [["Basilikum", 1, "Bund"]]);
+  applyPlan(db, [entry(chili)], new Date("2026-07-30T12:00:00Z"));
+  addManualLine(db, "Klopapier");
+
+  applyPlan(db, [entry(sugo)], NOW);
+
+  assert.deepEqual(lines(db).map((line) => line.name), ["Basilikum", "Klopapier"]);
+});
+
+test("die Übernahme entsorgt gekauften und gestrichenen Freitext", () => {
+  const db = emptyDb();
+  const chili = addRecipe(db, "Chili", [["Tomaten", 200, "g"]]);
+  const sugo = addRecipe(db, "Sugo", [["Basilikum", 1, "Bund"]]);
+  applyPlan(db, [entry(chili)], NOW);
+  addManualLine(db, "Klopapier");
+  addManualLine(db, "Zahnpasta");
+  addManualLine(db, "Batterien");
+  const manual = lines(db).filter((line) => line.ingredientId === null);
+  setLineState(db, manual[0]!.id, { checked: true }); // gekauft
+  setLineState(db, manual[1]!.id, { struck: true }); // haben wir doch
+
+  applyPlan(db, [entry(sugo)], NOW);
+
+  assert.deepEqual(lines(db).map((line) => line.name), ["Basilikum", "Batterien"]);
+});
+
+test("die Migration macht den Freitext des aktuellen Plans plan-los", () => {
+  const dir = mkdtempSync(join(tmpdir(), "food-planner-"));
+  const path = join(dir, "before-issue-11.db");
+  try {
+    // Eine Datenbank in der Form vor Ticket 11: Freitext hängt am Plan.
+    // Fremdschlüssel aus, weil ingredients und units hier nicht aufgebaut
+    // werden — die Migration fasst nur plans und shopping_items an.
+    const before = new DatabaseSync(path, { enableForeignKeyConstraints: false });
+    before.exec(`
+      CREATE TABLE plans (
+        id         INTEGER PRIMARY KEY,
+        week       TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE shopping_items (
+        id            INTEGER PRIMARY KEY,
+        plan_id       INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        ingredient_id INTEGER REFERENCES ingredients(id),
+        manual_text   TEXT,
+        amount        REAL,
+        unit_id       INTEGER REFERENCES units(id),
+        count         INTEGER NOT NULL DEFAULT 1,
+        checked       INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
+        struck        INTEGER NOT NULL DEFAULT 0 CHECK (struck IN (0, 1)),
+        position      INTEGER NOT NULL DEFAULT 0,
+        CHECK ((ingredient_id IS NULL) <> (manual_text IS NULL))
+      );
+      INSERT INTO plans (id, week, created_at) VALUES
+        (1, '2026-W32', '2026-08-05 18:00:00'),
+        (2, '2026-W33', '2026-08-12 18:00:00');
+      INSERT INTO shopping_items (plan_id, manual_text, checked, position) VALUES
+        (1, 'Backpapier', 0, 0),
+        (2, 'Klopapier', 1, 0),
+        (2, 'Batterien', 0, 1);
+    `);
+    before.close();
+
+    const after = openDb(path);
+    const rows = after
+      .prepare(
+        "SELECT manual_text AS text, plan_id AS planId, checked FROM shopping_items ORDER BY id",
+      )
+      .all()
+      // node:sqlite rows have no prototype, which deepEqual would object to.
+      .map((row) => ({ ...row })) as unknown as {
+      text: string;
+      planId: number | null;
+      checked: number;
+    }[];
+    after.close();
+
+    // Der Freitext des aktuellen Plans lebt plan-los weiter, Häkchen inklusive;
+    // der der Vorwoche gehörte zu einem abgeschlossenen Einkauf und ist weg.
+    assert.deepEqual(rows, [
+      { text: "Klopapier", planId: null, checked: 1 },
+      { text: "Batterien", planId: null, checked: 0 },
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

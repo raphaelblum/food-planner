@@ -2,7 +2,9 @@
 // applied, and read back unchanged from then on — the ticks and strikes of the
 // shopping trip live on these rows, so recomputing the list on every read would
 // throw them away. When the next plan takes over, its list takes over with it;
-// the old one stays in the database but is shown nowhere (issue 09).
+// the old one stays in the database but is shown nowhere (issue 09). Manual
+// lines are the exception: they belong to no plan and stay on the list until
+// they are bought or struck (issue 11).
 import type { DatabaseSync } from "node:sqlite";
 import { listCategories, UNSORTED } from "./categories.ts";
 import { httpMessage } from "./http.ts";
@@ -137,23 +139,25 @@ function flag(value: boolean | undefined): number | null {
 }
 
 /**
- * Adds what stands in no recipe („Klopapier"). It goes to the end of the list:
- * without an ingredient it has no category to sort it into, so it shares the
- * heading of everything else uncategorized.
+ * Adds what stands in no recipe („Klopapier"). It belongs to no plan: an open
+ * errand survives handover, replacement and every week boundary (issue 11).
+ * It goes to the end of the list: without an ingredient it has no category to
+ * sort it into, so it shares the heading of everything else uncategorized.
  */
 export function addManualLine(db: DatabaseSync, text: string): void {
   const clean = text.trim();
   if (!clean) throw httpMessage(400, "Ein Eintrag fehlt.");
 
-  const planId = currentPlanId(db);
-  if (planId === null) throw httpMessage(409, "Es gibt noch keinen Plan.");
+  // Without a plan there is no list to see the entry on, so it is refused
+  // rather than stored invisibly.
+  if (currentPlanId(db) === null) throw httpMessage(409, "Es gibt noch keinen Plan.");
 
   const { next } = db
-    .prepare("SELECT COALESCE(MAX(position), -1) + 1 AS next FROM shopping_items WHERE plan_id = ?")
-    .get(planId) as { next: number };
-  db.prepare(
-    "INSERT INTO shopping_items (plan_id, manual_text, position) VALUES (?, ?, ?)",
-  ).run(planId, clean, next);
+    .prepare(
+      "SELECT COALESCE(MAX(position), -1) + 1 AS next FROM shopping_items WHERE plan_id IS NULL",
+    )
+    .get() as { next: number };
+  db.prepare("INSERT INTO shopping_items (manual_text, position) VALUES (?, ?)").run(clean, next);
 }
 
 /**
@@ -169,6 +173,17 @@ export function removeManualLine(db: DatabaseSync, id: number): void {
     throw httpMessage(409, "Die Zeile kommt aus einem Gericht — dafür ist das Streichen da.");
   }
   db.prepare("DELETE FROM shopping_items WHERE id = ?").run(id);
+}
+
+/**
+ * Clears the bought and the struck manual lines. Runs inside `applyPlan`'s
+ * transaction — the handover is the moment the list starts over: what is done
+ * goes with the old shopping trip, what is still open stays (issue 11).
+ */
+export function sweepDoneManualLines(db: DatabaseSync): void {
+  db.prepare(
+    "DELETE FROM shopping_items WHERE plan_id IS NULL AND (checked = 1 OR struck = 1)",
+  ).run();
 }
 
 // ---- Reading ----
@@ -210,8 +225,10 @@ function readLines(db: DatabaseSync, planId: number): LineRow[] {
          FROM shopping_items s
          LEFT JOIN ingredients i ON i.id = s.ingredient_id
          LEFT JOIN units u       ON u.id = s.unit_id
-        WHERE s.plan_id = ?
-        ORDER BY s.position, s.id`,
+        WHERE s.plan_id = ? OR s.plan_id IS NULL
+        -- Manual lines carry a position sequence of their own, so they sort
+        -- behind the plan's lines instead of interleaving with them.
+        ORDER BY (s.plan_id IS NULL), s.position, s.id`,
     )
     .all(UNSORTED, planId) as unknown as (Omit<LineRow, "checked" | "struck" | "sources"> & {
     checked: number;
