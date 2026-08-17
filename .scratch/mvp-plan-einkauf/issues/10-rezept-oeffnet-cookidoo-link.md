@@ -18,3 +18,8 @@ Plan-Seite steht.
 - Gilt das auch im Plan-Entwurf vor dem Übernehmen, oder bewusst nur danach?
 
 ## Comments
+
+**17.08.2026 (aus dem Grilling zu Ticket 09):** Das Tap-Verhalten gilt auch für
+die Rezeptnamen in der Wochen-Historie (`/plan/history`, Ticket 09,
+Entscheidung 6) — man kocht real aus dem obersten Historieneintrag und braucht
+den Cookidoo-Link dort genauso.
