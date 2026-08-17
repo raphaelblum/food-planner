@@ -83,6 +83,24 @@ Die Saisons-UI steht (Prototyp 2026-08-13, Details in [WF-007](./wayfinder/WF-00
 - Die drei Prototyp-Varianten liegen auf dem Branch
   `prototype/wf-007-seasons-ui`, nicht auf `main`.
 
+Die Saison im Generator steht (Grilling 2026-08-17, Details in [WF-008](./wayfinder/WF-008-season-generator.md)):
+
+- **Gewürfelt wird ein Rezept nur, wenn jede seiner Saisons aktiv ist** — eine
+  aktive rettet die inaktive Partnerin nicht, denn eine inaktive Saison heißt,
+  dass diese Zutat nicht im Laden liegt. Ohne Saison ist ein Rezept immer dabei.
+- **Der Boost ist ein Multiplikator** auf das Rotationsgewicht
+  (`min(wochen, 12)² × rotation_season_boost`), gilt **einmal** je Rezept
+  statt je Saison, und steht mit Default 2 in der `settings`-Tabelle — `1`
+  schaltet ihn ab.
+- **Der Ausschluss ist hart** und gibt anders als Sperre und Zeitfilter nie
+  nach: die beiden sind Wünsche, die Saison ist eine Tatsache über den Laden.
+  Eine Karte bleibt eher leer, und der Entwurfs-Hinweis nennt dann die Zahl der
+  Außer-Saison-Rezepte.
+- **Frühstück bleibt unberührt** — kein Ausschluss, kein Boost; dort ist die
+  Saison-Markierung reine Anzeige.
+- **Neu-würfeln folgt denselben Regeln**, manuell ersetzen erreicht weiter jedes
+  Rezept — außer Saison abgeblendet und gekennzeichnet, aber wählbar.
+
 Die Seed-Saisons für Österreich sind recherchiert (Research 2026-08-13, Details in [WF-009](./wayfinder/WF-009-season-calendar.md)):
 
 - **Elf Zutaten, acht Saisons** — u.a. Bärlauch (Mitte März–Anfang Mai), Spargel (April–24. Juni), Erdbeeren (Mai–Juli), Kirschen (Ende Mai–Juli), Marillen (Juli–Mitte August), Schwammerl (Juni–Oktober), Zwetschken (Juli–September), Paradeiser/Paprika (Juli–Oktober), Kürbis (August–November), Kraut (Juni–November frisch).
@@ -119,7 +137,7 @@ Die Seed-Saisons für Österreich sind recherchiert (Research 2026-08-13, Detail
 - [WF-005: UI/UX Wireframes — Plan-Generator & Einkaufsliste](./wayfinder/WF-005-ui-wireframes.md) — `prototype` ✅ resolved
 - [WF-006: Rezept-Editor UI & Workflow](./wayfinder/WF-006-recipe-editor.md) — `prototype` ✅ resolved
 - [WF-007: Saisons-UI — Bereich, Schalter, Editor-Markierung, Aktivierungs-Vorschlag](./wayfinder/WF-007-seasons-ui.md) — `prototype` ✅ resolved (Variante B: eigener Bereich)
-- [WF-008: Saison im Generator — Boost-Faktor, Pool-Ausschluss, Fallback](./wayfinder/WF-008-season-generator.md) — `grilling`
+- [WF-008: Saison im Generator — Boost-Faktor, Pool-Ausschluss, Fallback](./wayfinder/WF-008-season-generator.md) — `grilling` ✅ resolved (harter Ausschluss, Boost ×2 einmalig)
 - [WF-009: Saisonkalender Österreich als Seed-Daten](./wayfinder/WF-009-season-calendar.md) — `research` ✅ resolved
-- [WF-010: SPEC.md um das Saison-Kapitel erweitern](./wayfinder/WF-010-season-spec.md) — `task`, blockiert durch WF-007 + WF-008
+- [WF-010: SPEC.md um das Saison-Kapitel erweitern](./wayfinder/WF-010-season-spec.md) — `task`, frei (WF-007 + WF-008 beide beantwortet)
 - [WF-011: Erst-Befüllung — Bestand den Saisons zuordnen](./wayfinder/WF-011-season-backfill.md) — `grilling`
