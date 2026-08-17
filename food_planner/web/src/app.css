@@ -453,6 +453,20 @@ a.icon-button {
   padding: 8px 0 6px;
 }
 
+/* The divider between what is left to get and what is done (issue 08). Not
+   sticky: it passes once, unlike the store's headings, and a second sticky
+   line would fight the group heading for the same top edge. */
+.shop-done-head {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .shop-row {
   display: flex;
   align-items: stretch;
@@ -530,6 +544,28 @@ a.icon-button {
 
 .shop-row.is-struck .shop-box {
   visibility: hidden;
+}
+
+/* A ticked row sinks out of the open half before the list regroups, so the eye
+   follows where it went instead of finding the next line under the thumb.
+   Duration matches SINK_MS in ShoppingPage.tsx. */
+@keyframes sink {
+  to {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+}
+
+.shop-row.is-sinking {
+  animation: sink 300ms ease-in forwards;
+}
+
+/* Whoever asked the system for less motion gets the regrouping without the
+   slide — the row still waits its 300 ms, it just doesn't move. */
+@media (prefers-reduced-motion: reduce) {
+  .shop-row.is-sinking {
+    animation: none;
+  }
 }
 
 .shop-tag {

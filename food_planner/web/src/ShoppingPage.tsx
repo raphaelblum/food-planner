@@ -1,14 +1,60 @@
-// The shopping list of the week, and the tool it becomes in the store: the
-// whole row is the tap area for ticking, everything rare sits behind the ⋯
-// menu, and the print view drops all of it (WF-005). The headings stay at the
-// top while scrolling because they follow the way through the store.
+// The shopping list, and the tool it becomes in the store: the whole row is the
+// tap area for ticking, everything rare sits behind the ⋯ menu, and the print
+// view drops all of it (WF-005). The headings stay at the top while scrolling
+// because they follow the way through the store.
+//
+// What is still to get stands above what is done (issue 08): in the store the
+// list is read from the top, and scrolling past everything already in the cart
+// is what it cost before. Both halves keep the store's headings — the way
+// through the shop is what orders a shopping list, in either half.
 import { useEffect, useState } from "react";
-import { api, message, type ShoppingLine, type ShoppingList } from "./api.ts";
+import { api, message, type ShoppingGroup, type ShoppingLine, type ShoppingList } from "./api.ts";
 
 /** An open ⋯ menu: the row, and the heading it currently stands under. */
 interface OpenMenu {
   line: ShoppingLine;
   category: string;
+}
+
+/**
+ * How long a ticked row is left where it stands before it moves down. Matches
+ * the `sink` animation in app.css: the row sinks under the thumb that ticked it,
+ * and only then does the list regroup — a row that jumped away on touch would
+ * leave the next tap over whatever slid up into its place.
+ */
+const SINK_MS = 300;
+
+/** In the cart or already at home — either way not to be got any more. */
+function isDone(line: ShoppingLine): boolean {
+  return line.checked || line.struck;
+}
+
+/**
+ * The list split in two, headings kept on both sides. Empty groups are dropped
+ * rather than left as a heading over nothing.
+ */
+function split(
+  groups: ShoppingGroup[],
+  sinking: ReadonlySet<number>,
+): [ShoppingGroup[], ShoppingGroup[]] {
+  const open: ShoppingGroup[] = [];
+  const done: ShoppingGroup[] = [];
+  for (const group of groups) {
+    // A row being ticked right now stays open until its animation is over.
+    const stillOpen = group.lines.filter((line) => !isDone(line) || sinking.has(line.id));
+    const finished = group.lines.filter((line) => isDone(line) && !sinking.has(line.id));
+    if (stillOpen.length > 0) open.push({ ...group, lines: stillOpen });
+    if (finished.length > 0) done.push({ ...group, lines: finished });
+  }
+  return [open, done];
+}
+
+/** The set without one id, or the same set when it wasn't in it. */
+function without(ids: ReadonlySet<number>, id: number): ReadonlySet<number> {
+  if (!ids.has(id)) return ids;
+  const next = new Set(ids);
+  next.delete(id);
+  return next;
 }
 
 export function ShoppingPage(props: {
@@ -22,6 +68,9 @@ export function ShoppingPage(props: {
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // The rows just ticked, still sinking towards the done half. A set, not one
+  // id: two rows ticked in quick succession both get to sink.
+  const [sinking, setSinking] = useState<ReadonlySet<number>>(() => new Set());
 
   // Opening the area reads the list: while this phone was on another tab, the
   // second one shopping along has ticked things off. Once per visit is enough —
@@ -43,6 +92,24 @@ export function ShoppingPage(props: {
     }
   };
 
+  /**
+   * Ticking, with the row sinking out of the open half first. The write goes off
+   * at once — the second phone in the store shouldn't wait for an animation —
+   * while the row is held in place until it has sunk.
+   */
+  const tick = (line: ShoppingLine) => {
+    const next = !line.checked;
+    if (next) {
+      setSinking((ids) => new Set(ids).add(line.id));
+      setTimeout(() => setSinking((ids) => without(ids, line.id)), SINK_MS);
+    } else {
+      // Un-ticking is a correction, and it goes the other way: the row belongs
+      // back up top right away.
+      setSinking((ids) => without(ids, line.id));
+    }
+    void write(() => api.setLine(line.id, { checked: next }));
+  };
+
   if (!list) {
     return (
       <div className="page">
@@ -59,6 +126,7 @@ export function ShoppingPage(props: {
   // Struck lines aren't bought, so they don't belong in what's left to get.
   const wanted = all.filter((line) => !line.struck);
   const inCart = wanted.filter((line) => line.checked).length;
+  const [open, done] = split(list.groups, sinking);
 
   return (
     <div className="page">
@@ -71,42 +139,23 @@ export function ShoppingPage(props: {
 
       {error && <div className="banner">{error}</div>}
 
-      {list.groups.map((group) => (
-        <section className="shop-group" key={group.category}>
-          <h2 className="shop-head">{group.category}</h2>
-          {group.lines.map((line) => (
-            <div className={rowClass(line)} key={line.id}>
-              {/* The whole row ticks, not a small checkbox — one hand, in a
-                  store, with the other hand on the cart. A struck line isn't
-                  bought, so it takes no tick; the ⋯ menu takes it back. */}
-              <button
-                className="shop-tap"
-                disabled={line.struck}
-                onClick={() => write(() => api.setLine(line.id, { checked: !line.checked }))}
-              >
-                <span className="shop-box" aria-hidden>
-                  {line.checked ? "✓" : ""}
-                </span>
-                {line.amount !== null && (
-                  <span className="shop-amount">
-                    {line.count}× {line.amount} {line.unit}
-                  </span>
-                )}
-                <span className="shop-name">{line.name}</span>
-                {line.struck && <span className="shop-tag">haben wir</span>}
-              </button>
-              <button
-                className="shop-more"
-                onClick={() => setMenu({ line, category: group.category })}
-                aria-label="Mehr"
-              >
-                ⋯
-              </button>
-            </div>
-          ))}
-        </section>
+      {open.map((group) => (
+        <Group
+          key={group.category}
+          group={group}
+          sinking={sinking}
+          onTick={tick}
+          onMenu={setMenu}
+        />
       ))}
 
+      {open.length === 0 && done.length > 0 && (
+        <div className="empty">Alles erledigt — der Wagen ist voll.</div>
+      )}
+
+      {/* Above the done half: adding something is part of the shopping, so it
+          belongs where the shopping is — not behind everything already in the
+          cart. */}
       <form
         className="shop-add"
         onSubmit={(e) => {
@@ -126,6 +175,23 @@ export function ShoppingPage(props: {
           Hinzufügen
         </button>
       </form>
+
+      {/* The done half, headings and all. It stays visible: a tick is taken
+          back from here, and on paper the whole list is wanted. */}
+      {done.length > 0 && (
+        <>
+          <h2 className="shop-done-head">Erledigt</h2>
+          {done.map((group) => (
+            <Group
+              key={group.category}
+              group={group}
+              sinking={sinking}
+              onTick={tick}
+              onMenu={setMenu}
+            />
+          ))}
+        </>
+      )}
 
       {menu && (
         <LineMenu
@@ -147,6 +213,48 @@ export function ShoppingPage(props: {
         />
       )}
     </div>
+  );
+}
+
+/** One heading with its rows. The same markup in both halves of the list. */
+function Group(props: {
+  group: ShoppingGroup;
+  /** The row on its way down, which keeps its place until it has sunk. */
+  sinking: ReadonlySet<number>;
+  onTick: (line: ShoppingLine) => void;
+  onMenu: (menu: OpenMenu) => void;
+}) {
+  const { group, sinking, onTick, onMenu } = props;
+  return (
+    <section className="shop-group">
+      <h2 className="shop-head">{group.category}</h2>
+      {group.lines.map((line) => (
+        <div className={rowClass(line, sinking.has(line.id))} key={line.id}>
+          {/* The whole row ticks, not a small checkbox — one hand, in a store,
+              with the other hand on the cart. A struck line isn't bought, so it
+              takes no tick; the ⋯ menu takes it back. */}
+          <button className="shop-tap" disabled={line.struck} onClick={() => onTick(line)}>
+            <span className="shop-box" aria-hidden>
+              {line.checked ? "✓" : ""}
+            </span>
+            {line.amount !== null && (
+              <span className="shop-amount">
+                {line.count}× {line.amount} {line.unit}
+              </span>
+            )}
+            <span className="shop-name">{line.name}</span>
+            {line.struck && <span className="shop-tag">haben wir</span>}
+          </button>
+          <button
+            className="shop-more"
+            onClick={() => onMenu({ line, category: group.category })}
+            aria-label="Mehr"
+          >
+            ⋯
+          </button>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -217,8 +325,13 @@ function LineMenu(props: {
   );
 }
 
-function rowClass(line: ShoppingLine): string {
-  return ["shop-row", line.checked && "is-checked", line.struck && "is-struck"]
+function rowClass(line: ShoppingLine, sinking: boolean): string {
+  return [
+    "shop-row",
+    line.checked && "is-checked",
+    line.struck && "is-struck",
+    sinking && "is-sinking",
+  ]
     .filter(Boolean)
     .join(" ");
 }
