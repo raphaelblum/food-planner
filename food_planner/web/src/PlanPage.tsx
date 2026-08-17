@@ -18,6 +18,7 @@ import {
   type TimeCategory,
   type WeekPlan,
 } from "./api.ts";
+import { recipeUrl } from "./link.ts";
 
 /** What a filter chip rotates through; null is "egal". */
 const CATEGORIES: (TimeCategory | null)[] = [null, "quick", "medium", "long"];
@@ -345,12 +346,42 @@ function Dish(props: { recipe: Recipe; settings: Settings; type?: RecipeType }) 
   );
 }
 
-/** One dish of the plan of the week — settled, so there is nothing to do to it. */
+/**
+ * One dish of the plan of the week. The choice is settled, so the only handle
+ * left is the way to the recipe itself — that is what the card is for once the
+ * week has started, and the link was reachable nowhere but the editor before.
+ *
+ * A new tab on purpose: the app runs behind Home Assistant's Ingress, so
+ * leaving in the same tab gives up the plan and the Ingress path, and on the
+ * phone this hands over to the Cookidoo app.
+ */
 function Card(props: { type: RecipeType; recipe: Recipe; settings: Settings }) {
   const { type, recipe, settings } = props;
+  const url = recipeUrl(recipe.link);
   return (
     <div className="draft-card">
-      <Dish type={type} recipe={recipe} settings={settings} />
+      <div className="draft-top">
+        <div>
+          <Dish type={type} recipe={recipe} settings={settings} />
+        </div>
+
+        {/* No button without a link: its absence is the hint that one is
+            missing, and a dead control on every second card is worse. */}
+        {url && (
+          <div className="draft-actions">
+            <a
+              className="icon-button"
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Rezept öffnen: ${recipe.name}`}
+              title="Rezept öffnen"
+            >
+              ↗
+            </a>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

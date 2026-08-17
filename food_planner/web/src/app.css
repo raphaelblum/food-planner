@@ -372,6 +372,16 @@ h1 {
   cursor: default;
 }
 
+/* The same handle as a link (the way to the recipe on a plan card): an anchor
+   brings neither the centring nor the text colour of a button. */
+a.icon-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  text-decoration: none;
+}
+
 /* The free choice: as long as the sheet allows, then it scrolls. */
 .pick-list {
   display: flex;
