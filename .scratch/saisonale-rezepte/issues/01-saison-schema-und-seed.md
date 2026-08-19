@@ -37,13 +37,39 @@ Saisons an, mehr nicht.
 
 **Status:** ready-for-agent
 
-- [ ] `schema.sql` kennt Saisons, die Zutaten-Zuordnung und die Rezept-Übersteuerungen; eine Zutat kann nicht zwei Saisons haben
-- [ ] Ein Zeitraum über den Jahreswechsel ist speicherbar; halb gesetzte Zeiträume sind es nicht
-- [ ] Das Ablehn-Kennzeichen trägt ein Jahr
-- [ ] `rotation_season_boost` steht mit `2` in `settings` und wird wie die anderen Knöpfe gelesen
-- [ ] Die elf Seed-Saisons stehen mit ihren Monaten in der Datenbank, alle aus
-- [ ] Der Seed läuft zweimal ohne Duplikate und ohne einen von Hand geänderten Zustand zurückzusetzen
-- [ ] Keine Zuordnung von Seed-Saisons zu bestehenden Zutaten (das ist WF-011)
-- [ ] `npm run typecheck` und `npm test` laufen durch
+- [x] `schema.sql` kennt Saisons, die Zutaten-Zuordnung und die Rezept-Übersteuerungen; eine Zutat kann nicht zwei Saisons haben
+- [x] Ein Zeitraum über den Jahreswechsel ist speicherbar; halb gesetzte Zeiträume sind es nicht
+- [x] Das Ablehn-Kennzeichen trägt ein Jahr
+- [x] `rotation_season_boost` steht mit `2` in `settings` und wird wie die anderen Knöpfe gelesen
+- [x] Die elf Seed-Saisons stehen mit ihren Monaten in der Datenbank, alle aus
+- [x] Der Seed läuft zweimal ohne Duplikate und ohne einen von Hand geänderten Zustand zurückzusetzen
+- [x] Keine Zuordnung von Seed-Saisons zu bestehenden Zutaten (das ist WF-011)
+- [x] `npm run typecheck` und `npm test` laufen durch
 
 ## Comments
+
+**2026-08-19 — umgesetzt.** Die drei Tabellen stehen in `server/schema.sql`, Seed
+und Boost-Default in `server/db.ts`, geprüft von `server/seasons.test.ts` (8
+Tests).
+
+Zwei Entscheidungen, die das Ticket offen gelassen hatte:
+
+- **Die Zuordnung ist eine eigene Tabelle** `ingredient_seasons`, nicht eine
+  Spalte an `ingredients`. Der `ingredient_id` ist dort Primärschlüssel — damit
+  sagt das Schema selbst „höchstens eine Saison je Zutat", und der ganze Rest
+  bleibt rein additiv: `CREATE TABLE IF NOT EXISTS` genügt, es braucht kein
+  `ALTER TABLE` und keinen Eintrag in `migrate()`.
+- **Die Übersteuerung** trägt `mode` (`remove` | `add`) mit
+  `PRIMARY KEY (recipe_id, season_id)`, womit ein Rezept dieselbe Saison nicht
+  gleichzeitig streichen und dazuwählen kann.
+
+Der Zeitraum liegt als `month_from`/`month_to` mit `CHECK`, dass beide oder
+keiner gesetzt sind; `month_from > month_to` ist der Zeitraum über den
+Jahreswechsel und trifft nur Kraut (9–2). Das Ablehn-Kennzeichen ist
+`declined_year` und trägt ein Jahr.
+
+Nachgeprüft an einer Kopie der echten `dev.db`: die drei Tabellen entstehen auf
+einer bestehenden Datenbank, die elf Saisons kommen dazu, und die vorhandenen
+fünf Rezepte samt Plan bleiben unberührt. Ein zweiter Start setzt einen von Hand
+geworfenen Schalter nicht zurück (eigener Test gegen eine echte Datei, weil jede
+`":memory:"`-Datenbank einen ersten Start vortäuschen würde).

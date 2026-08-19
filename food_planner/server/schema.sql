@@ -111,3 +111,40 @@ CREATE TABLE IF NOT EXISTS shopping_item_sources (
 
 CREATE INDEX IF NOT EXISTS idx_shopping_item_sources_item
   ON shopping_item_sources(shopping_item_id);
+
+-- ---- Saison (SPEC "Saison") ----
+
+-- A named, hand-thrown switch. The months are a suggestion only: they colour
+-- the year view and decide when the app asks, they never switch anything.
+-- month_from > month_to means the range crosses the turn of the year
+-- (Kraut, September-February); the season year is then the year it begins in.
+-- declined_year carries a year rather than a flag, so that "not this year"
+-- doesn't mean "never again".
+CREATE TABLE IF NOT EXISTS seasons (
+  id            INTEGER PRIMARY KEY,
+  name          TEXT NOT NULL UNIQUE,
+  active        INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
+  month_from    INTEGER CHECK (month_from BETWEEN 1 AND 12),
+  month_to      INTEGER CHECK (month_to BETWEEN 1 AND 12),
+  declined_year INTEGER,
+  -- Half a range would suggest at a month nobody named.
+  CHECK ((month_from IS NULL) = (month_to IS NULL))
+);
+
+-- Seasonality hangs on the ingredient, and on at most one season per
+-- ingredient — which is what the primary key says.
+CREATE TABLE IF NOT EXISTS ingredient_seasons (
+  ingredient_id INTEGER PRIMARY KEY REFERENCES ingredients(id) ON DELETE CASCADE,
+  season_id     INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE
+);
+
+-- Where a recipe departs from what its ingredients bring: 'remove' drops an
+-- inherited season (canned pumpkin is a year-round thing), 'add' brings one no
+-- ingredient carries (Raclette belongs to winter). One row per recipe and
+-- season, so it can't be both.
+CREATE TABLE IF NOT EXISTS recipe_season_overrides (
+  recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  mode      TEXT NOT NULL CHECK (mode IN ('remove', 'add')),
+  PRIMARY KEY (recipe_id, season_id)
+);

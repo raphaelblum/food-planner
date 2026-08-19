@@ -20,6 +20,28 @@ const UNITS = [
   "Packung", "Glas", "Bund", "EL", "TL", "Prise",
 ];
 
+/**
+ * The Austrian open-field calendar from WF-009, as SPEC "Seed-Saisons" lists
+ * it: name, first and last month. They arrive switched off — the switch is the
+ * only truth about what applies, on the first day as on any other. Kraut is the
+ * one range that crosses the turn of the year, and the one cut for the kitchen
+ * rather than the field: as stored produce it is around almost all year, so it
+ * earns its keep as autumn and winter cooking.
+ */
+const SEASONS: [name: string, from: number, to: number][] = [
+  ["Bärlauchsaison", 3, 5],
+  ["Spargelsaison", 4, 6],
+  ["Erdbeersaison", 5, 7],
+  ["Kirschensaison", 5, 7],
+  ["Schwammerlsaison", 6, 10],
+  ["Marillensaison", 7, 8],
+  ["Zwetschkensaison", 7, 9],
+  ["Paradeisersaison", 7, 10],
+  ["Paprikasaison", 7, 10],
+  ["Kürbissaison", 8, 11],
+  ["Kraut- und Kohlsaison", 9, 2],
+];
+
 /** Starting values from the SPEC, kept here so they're adjustable without a code change. */
 const SETTINGS: Record<string, string> = {
   active_quick_max: "25",
@@ -29,6 +51,9 @@ const SETTINGS: Record<string, string> = {
   rotation_lock_weeks: "2",
   rotation_weight_cap: "12",
   rotation_never_cooked_weeks: "4",
+  // A seasonal recipe's weight is multiplied by this (WF-008); 1 turns the
+  // boost off without a code change.
+  rotation_season_boost: "2",
   // The one row that isn't a number: the way through the store (WF-005), which
   // `categories.ts` reads and the shopping list groups by.
   [CATEGORIES_KEY]: DEFAULT_CATEGORIES.join(SEPARATOR),
@@ -133,6 +158,14 @@ function seed(db: DatabaseSync): void {
     "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING",
   );
   for (const [key, value] of Object.entries(SETTINGS)) setting.run(key, value);
+
+  // DO NOTHING and not an update: a season the user has switched on, or whose
+  // months they have moved, must survive the next start.
+  const season = db.prepare(
+    `INSERT INTO seasons (name, month_from, month_to) VALUES (?, ?, ?)
+     ON CONFLICT(name) DO NOTHING`,
+  );
+  for (const [name, from, to] of SEASONS) season.run(name, from, to);
 }
 
 export { dbPath };
