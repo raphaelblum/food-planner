@@ -5,11 +5,11 @@
 Eine **lokale Web-App auf Raspberry Pi + Home Assistant**, die jede Woche einen intelligenten Speiseplan für 2 Personen generiert, eine aggregierte Einkaufsliste erstellt, und Gerichte basierend auf Häufigkeit + Zubereitungszeit rotiert. Ergebnis: Jede Woche 10 Minuten Zeit sparen für Planung + Einkaufen.
 
 **Aktueller Abschnitt — Saisonale Rezepte (seit 2026-08-13):** Der MVP ist
-umgesetzt (Add-on 0.4.0, Tickets unter `.scratch/mvp-plan-einkauf/`). Ziel
-dieses Abschnitts: SPEC.md ist um ein Saison-Kapitel erweitert — Saisons als
-schaltbare Entitäten, Zutaten-Zuordnung mit Rezept-Override, Generator-Regeln,
-UI-Verortung — sodass die Implementierung wie beim MVP in Tickets geschnitten
-werden kann.
+umgesetzt (Add-on 0.4.0, Tickets unter `.scratch/mvp-plan-einkauf/`, alle elf
+erledigt). Das Ziel dieses Abschnitts ist erreicht: SPEC.md hat sein
+Saison-Kapitel (WF-010), und die Umsetzung ist in Tickets geschnitten
+(`.scratch/saisonale-rezepte/`). Offen im Abschnitt bleibt allein die
+Erst-Befüllung des Bestands (WF-011).
 
 ## Notes
 
@@ -121,9 +121,11 @@ Fragen fielen beim Schreiben an und sind dort mit entschieden:
 ## Fog of War — noch zu spezifizieren
 
 - (Die Erst-Befüllung des Bestands ist mit den Seed-Daten aus WF-009 greifbar geworden und lebt jetzt als Ticket [WF-011](./wayfinder/WF-011-season-backfill.md).)
-- Danach ist nichts mehr offen, was die Umsetzung blockiert: die
-  Implementierungs-Tickets können unter `.scratch/` geschnitten werden wie beim
-  MVP.
+- Die Implementierungs-Tickets sind geschnitten und liegen unter
+  `.scratch/saisonale-rezepte/issues/` (01–07: Schema und Seed, API und wirksame
+  Menge, Saison-Bereich, Generator, Markierung im Bestand, Vorschlag,
+  Übersteuerung im Editor). Die Erst-Befüllung ist in keinem davon enthalten —
+  sie hängt an WF-011.
 
 ## Out of scope
 
