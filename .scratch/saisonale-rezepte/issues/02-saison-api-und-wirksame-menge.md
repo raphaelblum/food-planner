@@ -32,13 +32,57 @@ es nicht testbar.
 
 **Status:** ready-for-agent
 
-- [ ] Saisons lesen, Aktiv-Zustand schalten, Zutat zuordnen, Rezept übersteuern — je ein Eintrag in der Routen-Tabelle
-- [ ] Einschalten räumt das Ablehn-Jahr weg
-- [ ] Die wirksame Saison-Menge steht an genau einer Stelle und ist getestet: geerbt, minus Abwahl, plus Zusatz
-- [ ] Ein Rezept ohne saisonale Zutat und ohne Zusatz hat eine leere Menge
-- [ ] „Fällig" ist in beide Richtungen getestet, samt Zeitraum über den Jahreswechsel und samt abgelehntem Jahr
-- [ ] Das Saison-Jahr eines Zeitraums über den Jahreswechsel ist das Jahr des Beginns — im Januar also das Vorjahr
-- [ ] Kein `new Date()` in der Logik; das Jetzt kommt als Parameter
-- [ ] `npm run typecheck` und `npm test` laufen durch
+- [x] Saisons lesen, Aktiv-Zustand schalten, Zutat zuordnen, Rezept übersteuern — je ein Eintrag in der Routen-Tabelle
+- [x] Einschalten räumt das Ablehn-Jahr weg
+- [x] Die wirksame Saison-Menge steht an genau einer Stelle und ist getestet: geerbt, minus Abwahl, plus Zusatz
+- [x] Ein Rezept ohne saisonale Zutat und ohne Zusatz hat eine leere Menge
+- [x] „Fällig" ist in beide Richtungen getestet, samt Zeitraum über den Jahreswechsel und samt abgelehntem Jahr
+- [x] Das Saison-Jahr eines Zeitraums über den Jahreswechsel ist das Jahr des Beginns — im Januar also das Vorjahr
+- [x] Kein `new Date()` in der Logik; das Jetzt kommt als Parameter
+- [x] `npm run typecheck` und `npm test` laufen durch
 
 ## Comments
+
+**2026-08-19 — umgesetzt.** `server/seasons.ts` trägt, was der Server über
+Saisons weiß; die Endpunkte sind sechs Einträge in `routes.ts`, geprüft von 21
+neuen Tests in `server/seasons.test.ts` (139 gesamt).
+
+Die wirksame Menge steht in `effectiveSeasons()` — geerbt aus den Zutaten, minus
+`remove`, plus `add`, in dieser Reihenfolge und nur dort. Sie liefert eine Map
+über alle Rezepte statt einer Funktion je Rezept, weil die Rezeptliste sie für
+jede Zeile braucht: `listRecipes()` hängt sie als `seasons` (Id, Name,
+Aktiv-Zustand) an jedes Rezept, damit Ticket 05 nicht je Zeile nachfragt.
+
+Entscheidungen, die das Ticket offen gelassen hatte:
+
+- **Fällig steht am gelesenen Datensatz.** `listSeasons(db, now)` gibt je Saison
+  `due: "on" | "off" | null` mit — Ticket 06 braucht den Punkt an der Navigation
+  und die Karte im Bereich, und beides aus derselben Antwort zu lesen erspart
+  eine zweite Route. `now` ist Pflichtparameter ohne Default; `new Date()` steht
+  nur in `routes.ts`.
+- **Der Monat wird in UTC gelesen**, wie schon die ISO-Woche in `weeks.ts`. In
+  der Nacht auf den Monatsersten kommt der Vorschlag damit ein paar Stunden
+  später.
+- **Sechs Routen, keine Sammelroute:** `GET /api/seasons`,
+  `POST /api/seasons/:id/active`, `PUT` und `DELETE /api/ingredients/:id/season`,
+  `PUT` und `DELETE /api/recipes/:id/seasons/:seasonId`. Die Zuordnung antwortet
+  mit der Zutatenliste — das ist die Tabelle, die sie zeigt, und `listIngredients()`
+  trägt dafür `seasonId` mit; die Übersteuerung antwortet mit dem Rezept, der
+  Schalter mit der ganzen Saison-Liste.
+- **Kein „Heuer nicht".** Das Ablehn-Jahr wird hier nur gelöscht (beim
+  Einschalten), nie gesetzt — das Setzen sind die Gesten aus Ticket 06. **Für
+  Ticket 06 heißt das: `setSeasonActive()` muss dort noch einmal aufgemacht
+  werden**, denn „Ausschalten im Zeitraum zählt als Ablehnen" fehlt noch. Heute
+  ist eine im Zeitraum ausgeschaltete Saison sofort wieder `due: "on"`.
+- **Die Wire-Typen in `web/src/api.ts`** sind mitgezogen (`Ingredient.seasonId`,
+  `Recipe.seasons`), damit die Deklaration nicht hinter der Antwort des Servers
+  zurückbleibt. Fetch-Helfer und Oberfläche bleiben Ticket 03.
+
+Das Saison-Jahr eines Zeitraums über den Jahreswechsel ist das Jahr des Beginns:
+im Januar 2027 gehört Kraut zur Saison 2026, ein `declined_year` von 2026 lässt
+den Vorschlag also ruhen, eines von 2027 nicht.
+
+Nachgeprüft an einer Kopie der echten `dev.db`: am 19. August 2026 sind sechs
+Saisons fällig — alle, deren Zeitraum den August deckt, Kraut also nicht. `Kürbis`
+zugeordnet hängt `Kürbisrisotto` an die Kürbissaison, eine Abwahl am Rezept räumt
+sie wieder weg. Plan und Einkaufsliste bleiben unberührt.

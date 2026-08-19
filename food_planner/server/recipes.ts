@@ -1,7 +1,18 @@
 import type { DatabaseSync } from "node:sqlite";
 import { inTransaction } from "./db.ts";
+import { effectiveSeasons, type RecipeSeason } from "./seasons.ts";
 
 export type RecipeType = "main" | "breakfast";
+
+/** An ingredient of the pool, as the autocomplete and the assignment table read it. */
+export interface Ingredient {
+  id: number;
+  name: string;
+  category: string;
+  usage: number;
+  /** null when it is to be had all year. */
+  seasonId: number | null;
+}
 
 export interface IngredientInput {
   name: string;
@@ -43,6 +54,11 @@ export interface Recipe {
     unitId: number;
     unit: string;
   }[];
+  /**
+   * The effective season set (`seasons.ts`), carried along so the list, the
+   * draft card and the plan card can name the seasons without asking per row.
+   */
+  seasons: RecipeSeason[];
 }
 
 // ---- Reading ----
@@ -77,31 +93,39 @@ export function listRecipes(db: DatabaseSync): Recipe[] {
     byRecipe.set(recipeId, list);
   }
 
-  return (rows as unknown as (Omit<Recipe, "ingredients" | "archived"> & { archived: number })[]).map(
-    (r) => ({ ...r, archived: r.archived === 1, ingredients: byRecipe.get(r.id) ?? [] }),
-  );
+  const seasons = effectiveSeasons(db);
+  return (
+    rows as unknown as (Omit<Recipe, "ingredients" | "archived" | "seasons"> & {
+      archived: number;
+    })[]
+  ).map((r) => ({
+    ...r,
+    archived: r.archived === 1,
+    ingredients: byRecipe.get(r.id) ?? [],
+    seasons: seasons.get(r.id) ?? [],
+  }));
 }
 
 export function getRecipe(db: DatabaseSync, id: number): Recipe | undefined {
   return listRecipes(db).find((r) => r.id === id);
 }
 
-/** Ingredients with usage count — sorts the suggestions in the autocomplete. */
-export function listIngredients(db: DatabaseSync): {
-  id: number;
-  name: string;
-  category: string;
-  usage: number;
-}[] {
+/**
+ * Ingredients with usage count — sorts the suggestions in the autocomplete. The
+ * season comes along because the assignment is made from the ingredient (SPEC
+ * "Zugeordnet wird von der Zutat aus"), and that table is this list.
+ */
+export function listIngredients(db: DatabaseSync): Ingredient[] {
   return db
     .prepare(
-      `SELECT i.id, i.name, i.category, COUNT(ri.id) AS usage
+      `SELECT i.id, i.name, i.category, COUNT(ri.id) AS usage,
+              (SELECT season_id FROM ingredient_seasons WHERE ingredient_id = i.id) AS seasonId
          FROM ingredients i
          LEFT JOIN recipe_ingredients ri ON ri.ingredient_id = i.id
         GROUP BY i.id
         ORDER BY usage DESC, i.name`,
     )
-    .all() as unknown as { id: number; name: string; category: string; usage: number }[];
+    .all() as unknown as Ingredient[];
 }
 
 // ---- Validating ----

@@ -18,6 +18,7 @@ import {
 import {
   createRecipe,
   deleteRecipe,
+  getRecipe,
   listIngredients,
   listRecipes,
   setArchived,
@@ -26,6 +27,15 @@ import {
   type RecipeInput,
   type RecipeType,
 } from "./recipes.ts";
+import {
+  clearIngredientSeason,
+  clearRecipeSeason,
+  listSeasons,
+  setIngredientSeason,
+  setRecipeSeason,
+  setSeasonActive,
+  type OverrideMode,
+} from "./seasons.ts";
 
 export function apiRouter(db: DatabaseSync): Router {
   return createRouter({
@@ -35,6 +45,11 @@ export function apiRouter(db: DatabaseSync): Router {
     "GET /api/categories": () => listCategories(db),
     "GET /api/ingredients": () => listIngredients(db),
     "GET /api/recipes": () => listRecipes(db),
+
+    // Carries what the months suggest along with each season: whether a season
+    // is due is counted in months, so the server says it and the year view only
+    // shows it (SPEC "Aktivierung und Vorschlag").
+    "GET /api/seasons": () => listSeasons(db, new Date()),
 
     // The three writes of the management view answer with the whole list; it is
     // a dozen rows, and the view never shows an order the database doesn't have.
@@ -89,6 +104,45 @@ export function apiRouter(db: DatabaseSync): Router {
       const out = setArchived(db, id, archived);
       if (!out) throw new HttpError(404, { error: "not found" });
       return out;
+    },
+
+    // ---- Seasons ----
+
+    // The bar in the year view is the switch, and the answer is the whole list:
+    // switching on takes back a "not this year", so a second season's card can
+    // disappear with the same tap.
+    "POST /api/seasons/:id/active": async (req, { id }) => {
+      const { active } = await readJson<{ active?: unknown }>(req);
+      setSeasonActive(db, id, readSwitch(active));
+      return listSeasons(db, new Date());
+    },
+
+    // Assigned from the ingredient (SPEC "Zugeordnet wird von der Zutat aus"),
+    // and that table is the ingredient list — so that is what comes back.
+    // Deleting is the "keine" of the dropdown.
+    "PUT /api/ingredients/:id/season": async (req, { id }) => {
+      const { seasonId } = await readJson<{ seasonId?: unknown }>(req);
+      setIngredientSeason(db, id, readId(seasonId));
+      return listIngredients(db);
+    },
+
+    "DELETE /api/ingredients/:id/season": (_req, { id }) => {
+      clearIngredientSeason(db, id);
+      return listIngredients(db);
+    },
+
+    // Where a recipe departs from its ingredients. The answer is the recipe,
+    // whose effective set has just moved — the editor shows it at the
+    // ingredient line that brought the season in.
+    "PUT /api/recipes/:id/seasons/:seasonId": async (req, { id, seasonId }) => {
+      const { mode } = await readJson<{ mode?: unknown }>(req);
+      setRecipeSeason(db, id, seasonId, readMode(mode));
+      return getRecipe(db, id);
+    },
+
+    "DELETE /api/recipes/:id/seasons/:seasonId": (_req, { id, seasonId }) => {
+      clearRecipeSeason(db, id, seasonId);
+      return getRecipe(db, id);
     },
 
     "POST /api/import/cookidoo": async (req) => {
@@ -206,6 +260,25 @@ function readIds(raw: unknown): number[] {
     throw new HttpError(400, { error: "ids missing" });
   }
   return raw as number[];
+}
+
+/** The switch of a season, which unlike a shopping flag has to say which way. */
+function readSwitch(raw: unknown): boolean {
+  const flag = readFlag(raw);
+  if (flag === undefined) throw new HttpError(400, { error: "active missing" });
+  return flag;
+}
+
+/** An id out of a request body. Whether it exists is the writer's word. */
+function readId(raw: unknown): number {
+  if (Number.isInteger(raw)) return raw as number;
+  throw new HttpError(400, { error: `not an id: ${String(raw)}` });
+}
+
+/** Which way a recipe departs from its ingredients. */
+function readMode(raw: unknown): OverrideMode {
+  if (raw === "remove" || raw === "add") return raw;
+  throw new HttpError(400, { error: `unknown override mode ${String(raw)}` });
 }
 
 /** A flag of the shopping trip, left alone when the request doesn't mention it. */

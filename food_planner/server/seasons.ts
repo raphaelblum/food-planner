@@ -1,0 +1,263 @@
+// Seasons: named switches that are thrown by hand and steer the draw
+// (SPEC "Saison"). Everything the rest of the app asks about them lives here —
+// above all which seasons a recipe carries, because that is one rule reading
+// three tables and it has to read the same everywhere.
+import type { DatabaseSync } from "node:sqlite";
+import { httpMessage } from "./http.ts";
+
+/** A season as the year view shows it, months and all. */
+export interface Season {
+  id: number;
+  name: string;
+  active: boolean;
+  /** Both null: a pure hand switch that never suggests anything. */
+  monthFrom: number | null;
+  monthTo: number | null;
+  /** The season year for which "not this year" was said, or null. */
+  declinedYear: number | null;
+  /** What the months ask for right now — the app never switches by itself. */
+  due: Due;
+}
+
+/** Which way the months ask, or null when they have nothing to ask. */
+export type Due = "on" | "off" | null;
+
+/** A season as it stands at a recipe: enough to name it and to dim it when off. */
+export interface RecipeSeason {
+  id: number;
+  name: string;
+  active: boolean;
+}
+
+/** The two directions in which a recipe may depart from its ingredients. */
+export type OverrideMode = "remove" | "add";
+
+/** The stored row, where the switch is a 0 or a 1. */
+interface SeasonRow extends Omit<Season, "active" | "due"> {
+  active: number;
+}
+
+// ---- Reading ----
+
+/**
+ * Every season with what its months ask for. `now` comes in rather than being
+ * read here, so that what is due is testable — same as in `draw.ts` and
+ * `plan.ts`.
+ */
+export function listSeasons(db: DatabaseSync, now: Date): Season[] {
+  return readSeasons(db).map((season) => ({ ...season, due: dueOf(season, now) }));
+}
+
+/**
+ * The effective season set of every recipe that has one: inherited from its
+ * ingredients, minus what the recipe drops, plus what it adds (SPEC "wirksame
+ * Saison-Menge"). This is the one place that rule stands — the draw and the
+ * display ask here instead of reading the three tables again, which is the only
+ * way they can agree. A recipe with an empty set is not in the map.
+ */
+export function effectiveSeasons(db: DatabaseSync): Map<number, RecipeSeason[]> {
+  const overrides = readOverrides(db);
+  const sets = new Map<number, Set<number>>();
+  const setOf = (recipeId: number): Set<number> => {
+    const set = sets.get(recipeId) ?? new Set<number>();
+    sets.set(recipeId, set);
+    return set;
+  };
+
+  for (const pair of inheritedPairs(db)) setOf(pair.recipeId).add(pair.seasonId);
+  // Dropping what nothing brought is nothing, not an addition: the recipe keeps
+  // its "not this one" even after the ingredient has lost its season (issue 07).
+  for (const dropped of overrides.filter((override) => override.mode === "remove")) {
+    sets.get(dropped.recipeId)?.delete(dropped.seasonId);
+  }
+  for (const added of overrides.filter((override) => override.mode === "add")) {
+    setOf(added.recipeId).add(added.seasonId);
+  }
+
+  // Named through the season list, so a recipe names its seasons in the order of
+  // the year — the same one the year view shows.
+  const seasons = readSeasons(db);
+  const carried = new Map<number, RecipeSeason[]>();
+  for (const [recipeId, ids] of sets) {
+    const named = seasons
+      .filter((season) => ids.has(season.id))
+      .map(({ id, name, active }) => ({ id, name, active }));
+    if (named.length > 0) carried.set(recipeId, named);
+  }
+  return carried;
+}
+
+/**
+ * The seasons as stored, earliest period first — the year view is read like a
+ * calendar, and a season without months has no bar to sort into, so it goes
+ * last.
+ */
+function readSeasons(db: DatabaseSync): Omit<Season, "due">[] {
+  const rows = db
+    .prepare(
+      `SELECT id, name, active,
+              month_from    AS monthFrom,
+              month_to      AS monthTo,
+              declined_year AS declinedYear
+         FROM seasons
+        ORDER BY month_from IS NULL, month_from, month_to, name`,
+    )
+    .all() as unknown as SeasonRow[];
+  return rows.map((row) => ({ ...row, active: row.active === 1 }));
+}
+
+/** What the ingredients bring in: one pair per recipe and seasonal ingredient. */
+function inheritedPairs(db: DatabaseSync): { recipeId: number; seasonId: number }[] {
+  return db
+    .prepare(
+      `SELECT ri.recipe_id AS recipeId, ins.season_id AS seasonId
+         FROM recipe_ingredients ri
+         JOIN ingredient_seasons ins ON ins.ingredient_id = ri.ingredient_id`,
+    )
+    .all() as unknown as { recipeId: number; seasonId: number }[];
+}
+
+function readOverrides(
+  db: DatabaseSync,
+): { recipeId: number; seasonId: number; mode: OverrideMode }[] {
+  return db
+    .prepare(
+      `SELECT recipe_id AS recipeId, season_id AS seasonId, mode FROM recipe_season_overrides`,
+    )
+    .all() as unknown as { recipeId: number; seasonId: number; mode: OverrideMode }[];
+}
+
+// ---- What is due ----
+
+/**
+ * What the months ask of a season right now (SPEC "Aktivierung und
+ * Vorschlag"): to be switched on while the month is inside the period, and to
+ * be switched off while it is outside — without that second direction the
+ * apricot season would stay on until next July. A season without months asks
+ * nothing; it is a pure hand switch.
+ */
+function dueOf(season: Omit<Season, "due">, now: Date): Due {
+  if (season.monthFrom === null || season.monthTo === null) return null;
+  const inside = covers(season.monthFrom, season.monthTo, month(now));
+  if (season.active) return inside ? null : "off";
+  // "Heuer nicht" holds for one season year, not forever.
+  const declined = season.declinedYear === seasonYear(season.monthFrom, season.monthTo, now);
+  return inside && !declined ? "on" : null;
+}
+
+/**
+ * The year of the season this month belongs to: the calendar year the period
+ * begins in (SPEC "Als Saison-Jahr gilt dann das Kalenderjahr, in dem der
+ * Zeitraum beginnt"). Only a period across the turn of the year makes that
+ * anything other than the current year — in January, Kraut belongs to the
+ * season that began last September.
+ */
+function seasonYear(from: number, to: number, now: Date): number {
+  const wrapping = from > to;
+  return wrapping && month(now) <= to ? now.getUTCFullYear() - 1 : now.getUTCFullYear();
+}
+
+/**
+ * Whether the month lies inside the period. `from > to` is a period across the
+ * turn of the year (Kraut, September to February), which then runs out of the
+ * year rather than through it.
+ */
+function covers(from: number, to: number, month: number): boolean {
+  return from <= to ? month >= from && month <= to : month >= from || month <= to;
+}
+
+/** The month as the seasons count it: 1 to 12, and UTC as everywhere else. */
+function month(now: Date): number {
+  return now.getUTCMonth() + 1;
+}
+
+// ---- Writing ----
+
+/**
+ * Throws the switch — the only thing that decides what applies, on the first
+ * day of April as on any other (SPEC "Geschaltet wird ausschließlich von
+ * Hand"). Switching on also drops the declined year: whoever says yes this year
+ * has taken the "not this year" back, and next year the app asks again.
+ */
+export function setSeasonActive(db: DatabaseSync, id: number, active: boolean): void {
+  const res = db
+    .prepare(
+      `UPDATE seasons
+          SET active = ?,
+              declined_year = CASE WHEN ? THEN NULL ELSE declined_year END
+        WHERE id = ?`,
+    )
+    .run(active ? 1 : 0, active ? 1 : 0, id);
+  if (res.changes === 0) throw httpMessage(404, `unknown season ${id}`);
+}
+
+/**
+ * Files an ingredient under its season (SPEC "Saisonalität hängt an der
+ * Zutat"). At most one, so a second season replaces the first — which is what
+ * the dropdown of the assignment table does anyway.
+ */
+export function setIngredientSeason(
+  db: DatabaseSync,
+  ingredientId: number,
+  seasonId: number,
+): void {
+  needIngredient(db, ingredientId);
+  needSeason(db, seasonId);
+  db.prepare(
+    `INSERT INTO ingredient_seasons (ingredient_id, season_id) VALUES (?, ?)
+     ON CONFLICT(ingredient_id) DO UPDATE SET season_id = excluded.season_id`,
+  ).run(ingredientId, seasonId);
+}
+
+/** "keine" in the dropdown: the ingredient is to be had all year again. */
+export function clearIngredientSeason(db: DatabaseSync, ingredientId: number): void {
+  needIngredient(db, ingredientId);
+  db.prepare("DELETE FROM ingredient_seasons WHERE ingredient_id = ?").run(ingredientId);
+}
+
+/**
+ * Where a recipe departs from what its ingredients bring: `remove` drops an
+ * inherited season, `add` brings one that no ingredient carries. One direction
+ * per recipe and season, so setting the other one replaces it.
+ */
+export function setRecipeSeason(
+  db: DatabaseSync,
+  recipeId: number,
+  seasonId: number,
+  mode: OverrideMode,
+): void {
+  needRecipe(db, recipeId);
+  needSeason(db, seasonId);
+  db.prepare(
+    `INSERT INTO recipe_season_overrides (recipe_id, season_id, mode) VALUES (?, ?, ?)
+     ON CONFLICT(recipe_id, season_id) DO UPDATE SET mode = excluded.mode`,
+  ).run(recipeId, seasonId, mode);
+}
+
+/** Back to plain inheriting: the recipe departs from its ingredients no more. */
+export function clearRecipeSeason(db: DatabaseSync, recipeId: number, seasonId: number): void {
+  needRecipe(db, recipeId);
+  needSeason(db, seasonId);
+  db.prepare("DELETE FROM recipe_season_overrides WHERE recipe_id = ? AND season_id = ?").run(
+    recipeId,
+    seasonId,
+  );
+}
+
+function needSeason(db: DatabaseSync, id: number): void {
+  if (!db.prepare("SELECT id FROM seasons WHERE id = ?").get(id)) {
+    throw httpMessage(404, `unknown season ${id}`);
+  }
+}
+
+function needIngredient(db: DatabaseSync, id: number): void {
+  if (!db.prepare("SELECT id FROM ingredients WHERE id = ?").get(id)) {
+    throw httpMessage(404, `unknown ingredient ${id}`);
+  }
+}
+
+function needRecipe(db: DatabaseSync, id: number): void {
+  if (!db.prepare("SELECT id FROM recipes WHERE id = ?").get(id)) {
+    throw httpMessage(404, `unknown recipe ${id}`);
+  }
+}

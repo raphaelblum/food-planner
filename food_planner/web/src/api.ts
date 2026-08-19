@@ -13,6 +13,15 @@ export interface Ingredient {
   name: string;
   category: string;
   usage: number;
+  /** The season it carries, null when it is to be had all year. */
+  seasonId: number | null;
+}
+
+/** A season as it stands at a recipe — dimmed where it is not active. */
+export interface RecipeSeason {
+  id: number;
+  name: string;
+  active: boolean;
 }
 
 export interface RecipeIngredient {
@@ -34,6 +43,8 @@ export interface Recipe {
   notes: string | null;
   archived: boolean;
   ingredients: RecipeIngredient[];
+  /** Inherited from the ingredients, minus what the recipe drops, plus what it adds. */
+  seasons: RecipeSeason[];
 }
 
 export interface RecipeInput {
