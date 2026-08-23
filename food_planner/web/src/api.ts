@@ -24,6 +24,22 @@ export interface RecipeSeason {
   active: boolean;
 }
 
+/** Which way the months ask of a season, or null when they ask nothing. */
+export type Due = "on" | "off" | null;
+
+/** A season as the year view shows it: the switch, the period, the suggestion. */
+export interface Season {
+  id: number;
+  name: string;
+  active: boolean;
+  /** Both null: a pure hand switch with no bar to fill and nothing to suggest. */
+  monthFrom: number | null;
+  monthTo: number | null;
+  /** The season year for which "Heuer nicht" was said, or null. */
+  declinedYear: number | null;
+  due: Due;
+}
+
 export interface RecipeIngredient {
   ingredientId: number;
   name: string;
@@ -225,6 +241,26 @@ export const api = {
   /** The way through the store, which is the order of the shopping list's headings. */
   categories: () => request<string[]>("api/categories"),
   ingredients: () => request<Ingredient[]>("api/ingredients"),
+  /** The seasons with what their months ask for — the server counts, this shows. */
+  seasons: () => request<Season[]>("api/seasons"),
+  // The bar of the year view is the switch, and it answers with the whole list:
+  // switching on takes back a "Heuer nicht", so another season's card can
+  // disappear with the same tap.
+  setSeasonActive: (id: number, active: boolean) =>
+    request<Season[]>(`api/seasons/${id}/active`, {
+      method: "POST",
+      body: JSON.stringify({ active }),
+    }),
+  // Assigned from the ingredient, so the answer is the ingredient list — the
+  // table that shows the assignment.
+  setIngredientSeason: (id: number, seasonId: number) =>
+    request<Ingredient[]>(`api/ingredients/${id}/season`, {
+      method: "PUT",
+      body: JSON.stringify({ seasonId }),
+    }),
+  /** The "keine" of the dropdown: to be had all year again. */
+  clearIngredientSeason: (id: number) =>
+    request<Ingredient[]>(`api/ingredients/${id}/season`, { method: "DELETE" }),
   recipes: () => request<Recipe[]>("api/recipes"),
   create: (input: RecipeInput) =>
     request<Recipe>("api/recipes", { method: "POST", body: JSON.stringify(input) }),

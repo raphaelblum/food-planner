@@ -3,6 +3,7 @@ import { AppShell, type Area } from "./AppShell.tsx";
 import { PlanPage } from "./PlanPage.tsx";
 import { RecipeEditor } from "./RecipeEditor.tsx";
 import { RecipesPage } from "./RecipesPage.tsx";
+import { SeasonsPage } from "./SeasonsPage.tsx";
 import { ShoppingPage } from "./ShoppingPage.tsx";
 import { UnitsPage } from "./UnitsPage.tsx";
 import {
@@ -10,6 +11,7 @@ import {
   type Draft,
   type Ingredient,
   type Recipe,
+  type Season,
   type Settings,
   type ShoppingList,
   type Unit,
@@ -21,6 +23,9 @@ export function App() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
+  // Switched by hand in the season area, and read at startup because the
+  // recipe rows name the seasons a dish carries.
+  const [seasons, setSeasons] = useState<Season[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   // The way through the store. It only changes in the database, so it is read
   // once at startup like the settings.
@@ -52,14 +57,16 @@ export function App() {
       api.settings(),
       api.plan(),
       api.categories(),
+      api.seasons(),
     ])
-      .then(([r, u, i, s, p, c]) => {
+      .then(([r, u, i, s, p, c, se]) => {
         setRecipes(r);
         setUnits(u);
         setIngredients(i);
         setSettings(s);
         setPlan(p);
         setCategories(c);
+        setSeasons(se);
       })
       .catch((e) => setLoadError(String(e)));
   }, []);
@@ -76,6 +83,13 @@ export function App() {
     setRecipes(r);
     setIngredients(i);
   };
+
+  /**
+   * A switch thrown and an ingredient assigned both move the effective season
+   * set of recipes, which the rows and the cards name — so the list is read
+   * again even though neither write touched a recipe.
+   */
+  const refreshRecipes = async () => setRecipes(await api.recipes());
 
   if (loadError) {
     return (
@@ -111,6 +125,19 @@ export function App() {
       />
     ) : area === "shopping" ? (
       <ShoppingPage list={shopping} onList={setShopping} categories={categories} />
+    ) : area === "season" ? (
+      <SeasonsPage
+        seasons={seasons}
+        onSeasons={(next) => {
+          setSeasons(next);
+          void refreshRecipes();
+        }}
+        ingredients={ingredients}
+        onIngredients={(next) => {
+          setIngredients(next);
+          void refreshRecipes();
+        }}
+      />
     ) : (
       <>
         <RecipesPage
