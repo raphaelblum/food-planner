@@ -221,7 +221,7 @@ test("sperrt die eben übernommenen Rezepte für den nächsten Entwurf", () => {
 
   applyPlan(db, [entry(chili), entry(lasagne)], NOW);
 
-  const draft = drawDraft(db, [{ type: "main", active: null, total: null }], { now: NOW });
+  const draft = drawDraft(db, [{ type: "main", active: null, total: null }], { now: NOW }).slots;
   assert.deepEqual(
     draft.map((slot) => slot.recipe.name).filter((name) => name === "Chili" || name === "Lasagne"),
     [],

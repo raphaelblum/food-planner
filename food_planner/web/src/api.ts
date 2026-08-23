@@ -126,6 +126,12 @@ export interface Draft {
    */
   missing: number;
   /**
+   * Main courses the draw left out because a season of theirs is off. The hint
+   * under an unfilled card names this number rather than blaming the pool size
+   * alone (SPEC "Leere Karten erklären sich").
+   */
+  outOfSeason: number;
+  /**
    * Every recipe this draft has shown, the cards it dropped along the way
    * included. Re-rolling a single card sends it along so a rejected suggestion
    * doesn't come back one card later.

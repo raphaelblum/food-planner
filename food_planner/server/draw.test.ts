@@ -43,6 +43,28 @@ function addRecipe(db: DatabaseSync, name: string, options: RecipeOptions = {}):
   return id;
 }
 
+/**
+ * One of the eleven seeded seasons, thrown the way the test needs it. The
+ * switch is the only thing the draw looks at — the months only ever make a
+ * suggestion (SPEC "Geschaltet wird ausschließlich von Hand").
+ */
+function switchSeason(db: DatabaseSync, name: string, active: boolean): number {
+  const { id } = db.prepare("SELECT id FROM seasons WHERE name = ?").get(name) as { id: number };
+  db.prepare("UPDATE seasons SET active = ? WHERE id = ?").run(active ? 1 : 0, id);
+  return id;
+}
+
+/**
+ * Puts a season on a recipe the short way — as an addition, which is a season
+ * no ingredient brings (Raclette in winter). What the draw judges is the
+ * effective set, and how it got there is `seasons.ts`' business.
+ */
+function giveSeason(db: DatabaseSync, recipeId: number, seasonId: number): void {
+  db.prepare(
+    "INSERT INTO recipe_season_overrides (recipe_id, season_id, mode) VALUES (?, ?, 'add')",
+  ).run(recipeId, seasonId);
+}
+
 function setting(db: DatabaseSync, key: string, value: number): void {
   db.prepare("UPDATE settings SET value = ? WHERE key = ?").run(String(value), key);
 }
@@ -67,7 +89,7 @@ function tally(db: DatabaseSync, slot: SlotRequest, rounds = 600): Map<string, n
   const random = seeded(7);
   const counts = new Map<string, number>();
   for (let i = 0; i < rounds; i++) {
-    for (const drawn of drawDraft(db, [slot], { now: NOW, random })) {
+    for (const drawn of drawDraft(db, [slot], { now: NOW, random }).slots) {
       counts.set(drawn.recipe.name, (counts.get(drawn.recipe.name) ?? 0) + 1);
     }
   }
@@ -84,7 +106,7 @@ test("füllt jeden Slot und gibt den Filter mit zurück", () => {
     db,
     [mainSlot({ active: "quick" }), mainSlot(), { type: "breakfast", active: null, total: null }],
     { now: NOW, random: seeded(1) },
-  );
+  ).slots;
 
   assert.equal(draft.length, 3);
   assert.equal(draft[0]!.recipe.name, "Chili");
@@ -109,7 +131,7 @@ test("lässt das Frühstück weg, wenn kein Slot dafür kommt", () => {
   addRecipe(db, "Chili");
   addRecipe(db, "Chia-Pudding", { type: "breakfast" });
 
-  const draft = drawDraft(db, [mainSlot()], { now: NOW, random: seeded(1) });
+  const draft = drawDraft(db, [mainSlot()], { now: NOW, random: seeded(1) }).slots;
 
   assert.deepEqual(
     draft.map((slot) => slot.type),
@@ -189,7 +211,7 @@ test("zieht kein Rezept zweimal in denselben Entwurf", () => {
     const draft = drawDraft(db, [mainSlot(), mainSlot(), mainSlot(), mainSlot()], {
       now: NOW,
       random,
-    });
+    }).slots;
     const names = draft.map((slot) => slot.recipe.name);
     assert.equal(new Set(names).size, names.length, `doppelt: ${names.join(", ")}`);
   }
@@ -201,7 +223,7 @@ test("nimmt bei zu strengem Filter das am längsten nicht gekochte Rezept", () =
   addRecipe(db, "Vor neun Wochen", { activeMin: 90, totalMin: 120, cooked: [9] });
 
   // Kein Rezept ist schnell — statt einer Lücke kommt der Fallback.
-  const draft = drawDraft(db, [mainSlot({ active: "quick" })], { now: NOW, random: seeded(1) });
+  const draft = drawDraft(db, [mainSlot({ active: "quick" })], { now: NOW, random: seeded(1) }).slots;
 
   assert.equal(draft.length, 1);
   assert.equal(draft[0]!.recipe.name, "Vor neun Wochen");
@@ -212,7 +234,7 @@ test("gibt im Fallback die Sperre auf, bevor es den Filter aufgibt", () => {
   addRecipe(db, "Gesperrt und schnell", { activeMin: 10, totalMin: 20, cooked: [0] });
   addRecipe(db, "Frei, aber lang", { activeMin: 90, totalMin: 120, cooked: [8] });
 
-  const draft = drawDraft(db, [mainSlot({ active: "quick" })], { now: NOW, random: seeded(1) });
+  const draft = drawDraft(db, [mainSlot({ active: "quick" })], { now: NOW, random: seeded(1) }).slots;
 
   assert.equal(draft[0]!.recipe.name, "Gesperrt und schnell");
 });
@@ -223,7 +245,7 @@ test("nimmt im Fallback ein nie gekochtes Rezept vor jedem gekochten", () => {
   addRecipe(db, "Vor fünfzig Wochen", { activeMin: 90, totalMin: 120, cooked: [50] });
 
   // Kein Rezept ist schnell, also entscheidet der Fallback.
-  const draft = drawDraft(db, [mainSlot({ active: "quick" })], { now: NOW, random: seeded(1) });
+  const draft = drawDraft(db, [mainSlot({ active: "quick" })], { now: NOW, random: seeded(1) }).slots;
 
   assert.equal(draft[0]!.recipe.name, "Nie gekocht");
 });
@@ -232,7 +254,7 @@ test("lässt einen Slot leer, wenn der Pool kleiner ist als der Plan", () => {
   const db = emptyDb();
   addRecipe(db, "Das einzige Rezept");
 
-  const draft = drawDraft(db, [mainSlot(), mainSlot()], { now: NOW, random: seeded(1) });
+  const draft = drawDraft(db, [mainSlot(), mainSlot()], { now: NOW, random: seeded(1) }).slots;
 
   assert.equal(draft.length, 1);
 });
@@ -276,7 +298,7 @@ test("weicht auf das am längsten nicht Gekochte aus, wenn die Sperre alles trif
   addRecipe(db, "Vor sechs Wochen", { cooked: [6] });
   setting(db, "rotation_lock_weeks", 8);
 
-  const draft = drawDraft(db, [mainSlot()], { now: NOW, random: seeded(1) });
+  const draft = drawDraft(db, [mainSlot()], { now: NOW, random: seeded(1) }).slots;
 
   assert.equal(draft.length, 1);
   assert.equal(draft[0]!.recipe.name, "Vor sechs Wochen");
@@ -360,4 +382,167 @@ test("würfelt ein archiviertes Rezept auch einzeln nicht", () => {
   addRecipe(db, "Aussortiert", { archived: true });
 
   assert.equal(drawSlot(db, mainSlot(), [active], { now: NOW, random: seeded(1) }), undefined);
+});
+
+/* ---- Season: exclusion and boost (issue 04) ----
+   The names from here on are English, as CLAUDE.md asks and as the rest of the
+   season feature is written; the German ones above stay as they are. */
+
+test("leaves out a main course while one of its seasons is off", () => {
+  const db = emptyDb();
+  const risotto = addRecipe(db, "Kürbisrisotto");
+  addRecipe(db, "Chili");
+  giveSeason(db, risotto, switchSeason(db, "Kürbissaison", false));
+
+  assert.deepEqual([...tally(db, mainSlot()).keys()], ["Chili"]);
+});
+
+test("one active season does not save the inactive partner", () => {
+  const db = emptyDb();
+  const both = addRecipe(db, "Spargel mit Erdbeeren");
+  addRecipe(db, "Chili");
+  giveSeason(db, both, switchSeason(db, "Erdbeersaison", true));
+  giveSeason(db, both, switchSeason(db, "Spargelsaison", false));
+
+  // The asparagus in the risotto doesn't become available by the strawberries
+  // being there (SPEC "Wirkung auf den Generator").
+  assert.deepEqual([...tally(db, mainSlot()).keys()], ["Chili"]);
+});
+
+test("a recipe without a season is always in the pool", () => {
+  const db = emptyDb();
+  addRecipe(db, "Chili");
+  switchSeason(db, "Kürbissaison", false);
+
+  assert.deepEqual([...tally(db, mainSlot()).keys()], ["Chili"]);
+});
+
+test("a main course whose every season is on is drawn like any other", () => {
+  const db = emptyDb();
+  const risotto = addRecipe(db, "Kürbisrisotto");
+  giveSeason(db, risotto, switchSeason(db, "Kürbissaison", true));
+
+  assert.deepEqual([...tally(db, mainSlot()).keys()], ["Kürbisrisotto"]);
+});
+
+test("boosts a seasonal recipe over one that carries no season", () => {
+  const db = emptyDb();
+  const inSeason = addRecipe(db, "In Saison", { cooked: [6] });
+  addRecipe(db, "Ohne Saison", { cooked: [6] });
+  giveSeason(db, inSeason, switchSeason(db, "Kürbissaison", true));
+
+  // Same weeks since, so the boost of 2 is the whole difference.
+  const counts = tally(db, mainSlot());
+  const ratio = counts.get("In Saison")! / counts.get("Ohne Saison")!;
+  assert.ok(ratio > 1.4 && ratio < 2.8, `Verhältnis ${ratio} passt nicht zu 2 : 1`);
+});
+
+test("boosts once per recipe, not once per season", () => {
+  const db = emptyDb();
+  const one = addRecipe(db, "Eine Saison", { cooked: [6] });
+  const three = addRecipe(db, "Drei Saisons", { cooked: [6] });
+  giveSeason(db, one, switchSeason(db, "Kürbissaison", true));
+  for (const name of ["Kraut- und Kohlsaison", "Paprikasaison", "Erdbeersaison"]) {
+    giveSeason(db, three, switchSeason(db, name, true));
+  }
+
+  // Three active seasons would come to ×8 and fill the plan on their own.
+  const counts = tally(db, mainSlot());
+  const ratio = counts.get("Drei Saisons")! / counts.get("Eine Saison")!;
+  assert.ok(ratio > 0.7 && ratio < 1.4, `Verhältnis ${ratio} ist nicht ausgeglichen`);
+});
+
+test("a boost of 1 behaves like no boost at all", () => {
+  const db = emptyDb();
+  const inSeason = addRecipe(db, "In Saison", { cooked: [6] });
+  addRecipe(db, "Ohne Saison", { cooked: [6] });
+  giveSeason(db, inSeason, switchSeason(db, "Kürbissaison", true));
+  setting(db, "rotation_season_boost", 1);
+
+  const counts = tally(db, mainSlot());
+  const ratio = counts.get("In Saison")! / counts.get("Ohne Saison")!;
+  assert.ok(ratio > 0.7 && ratio < 1.4, `Verhältnis ${ratio} ist nicht ausgeglichen`);
+});
+
+test("takes the boost from the settings, not from the code", () => {
+  const db = emptyDb();
+  const inSeason = addRecipe(db, "In Saison", { cooked: [6] });
+  addRecipe(db, "Ohne Saison", { cooked: [6] });
+  giveSeason(db, inSeason, switchSeason(db, "Kürbissaison", true));
+  setting(db, "rotation_season_boost", 8);
+
+  const counts = tally(db, mainSlot());
+  const ratio = counts.get("In Saison")! / counts.get("Ohne Saison")!;
+  assert.ok(ratio > 5 && ratio < 13, `Verhältnis ${ratio} passt nicht zu 8 : 1`);
+});
+
+test("the exclusion doesn't give way in the fallback — the card stays empty", () => {
+  const db = emptyDb();
+  const risotto = addRecipe(db, "Kürbisrisotto", { cooked: [50] });
+  giveSeason(db, risotto, switchSeason(db, "Kürbissaison", false));
+
+  // The lock and the filter give way here (see the tests above); the season is
+  // a fact about the shop and doesn't (SPEC "Der Ausschluss ist hart").
+  const draft = drawDraft(db, [mainSlot({ active: "quick" })], { now: NOW, random: seeded(1) });
+
+  assert.deepEqual(draft.slots, []);
+});
+
+test("a re-roll answers with nothing when only out-of-season is left", () => {
+  const db = emptyDb();
+  const shown = addRecipe(db, "Schon gezeigt");
+  const risotto = addRecipe(db, "Kürbisrisotto");
+  giveSeason(db, risotto, switchSeason(db, "Kürbissaison", false));
+
+  assert.equal(drawSlot(db, mainSlot(), [shown], { now: NOW, random: seeded(1) }), undefined);
+});
+
+test("the breakfast pool is untouched by exclusion and boost", () => {
+  const db = emptyDb();
+  const pudding = addRecipe(db, "Chia-Pudding", { type: "breakfast", cooked: [6] });
+  addRecipe(db, "Müsli", { type: "breakfast", cooked: [6] });
+  giveSeason(db, pudding, switchSeason(db, "Erdbeersaison", false));
+
+  // A marking on a breakfast recipe is display only (SPEC "Frühstück bleibt
+  // unberührt") — it is neither left out nor favoured.
+  const counts = tally(db, { type: "breakfast", active: null, total: null });
+  assert.deepEqual([...counts.keys()].sort(), ["Chia-Pudding", "Müsli"]);
+  const ratio = counts.get("Chia-Pudding")! / counts.get("Müsli")!;
+  assert.ok(ratio > 0.7 && ratio < 1.4, `Verhältnis ${ratio} ist nicht ausgeglichen`);
+});
+
+test("the draft reports how many main courses it dropped as out of season", () => {
+  const db = emptyDb();
+  addRecipe(db, "Chili");
+  const off = switchSeason(db, "Kürbissaison", false);
+  for (const name of ["Kürbisrisotto", "Kürbissuppe", "Kürbisgnocchi"]) {
+    giveSeason(db, addRecipe(db, name), off);
+  }
+
+  const draft = drawDraft(db, [mainSlot(), mainSlot()], { now: NOW, random: seeded(1) });
+
+  // One card, and the reason the second one is missing (issue 05 says it).
+  assert.equal(draft.slots.length, 1);
+  assert.equal(draft.outOfSeason, 3);
+});
+
+test("counts nothing as out of season when no season is off", () => {
+  const db = emptyDb();
+  addRecipe(db, "Chili");
+  giveSeason(db, addRecipe(db, "Kürbisrisotto"), switchSeason(db, "Kürbissaison", true));
+
+  const draft = drawDraft(db, [mainSlot()], { now: NOW, random: seeded(1) });
+
+  assert.equal(draft.outOfSeason, 0);
+});
+
+test("counts an archived main course as archived, not as out of season", () => {
+  const db = emptyDb();
+  addRecipe(db, "Chili");
+  const risotto = addRecipe(db, "Kürbisrisotto", { archived: true });
+  giveSeason(db, risotto, switchSeason(db, "Kürbissaison", false));
+
+  const draft = drawDraft(db, [mainSlot()], { now: NOW, random: seeded(1) });
+
+  assert.equal(draft.outOfSeason, 0);
 });

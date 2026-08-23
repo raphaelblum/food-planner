@@ -26,10 +26,27 @@ export interface DraftSlot extends SlotRequest {
   recipe: Recipe;
 }
 
+/** A drawn draft, and the one thing that explains a card it couldn't fill. */
+export interface Draft {
+  slots: DraftSlot[];
+  /**
+   * Main courses left out because a season of theirs is off. The draft says the
+   * number rather than blaming the pool size alone (SPEC "Leere Karten erklären
+   * sich"); an empty card without it looks like bad luck.
+   */
+  outOfSeason: number;
+}
+
 export interface DrawOptions {
   /** Injected by the tests — a fixed sequence makes a weighted draw checkable. */
   random?: () => number;
   now?: Date;
+}
+
+/** One type's drawable recipes, and how many the season shut out. */
+interface Pool {
+  candidates: Candidate[];
+  outOfSeason: number;
 }
 
 /** A recipe with the one thing the draw judges it by. */
@@ -47,6 +64,8 @@ interface Rules {
   lockWeeks: number;
   weightCap: number;
   neverCookedWeeks: number;
+  /** Multiplier on the finished rotation weight; `1` switches the boost off. */
+  seasonBoost: number;
   activeQuickMax: number;
   activeMediumMax: number;
   totalQuickMax: number;
@@ -57,11 +76,11 @@ export function drawDraft(
   db: DatabaseSync,
   slots: SlotRequest[],
   options: DrawOptions = {},
-): DraftSlot[] {
+): Draft {
   const random = options.random ?? Math.random;
   const now = options.now ?? new Date();
   const rules = readRules(db);
-  const pools = new Map<RecipeType, Candidate[]>();
+  const pools = new Map<RecipeType, Pool>();
   const taken = new Set<number>();
   const draft: DraftSlot[] = [];
 
@@ -71,7 +90,7 @@ export function drawDraft(
       pool = readPool(db, slot.type, now);
       pools.set(slot.type, pool);
     }
-    const free = pool.filter((candidate) => !taken.has(candidate.recipe.id));
+    const free = pool.candidates.filter((candidate) => !taken.has(candidate.recipe.id));
     const pick = pickOne(free, slot, rules, random);
     // Fewer recipes than slots means fewer cards: a recipe standing at most
     // once in a plan is the rule that wins over filling every slot.
@@ -80,7 +99,8 @@ export function drawDraft(
     draft.push({ ...slot, recipe: pick.recipe });
   }
 
-  return draft;
+  // Only main courses know a season, so only that pool has anything to report.
+  return { slots: draft, outOfSeason: pools.get("main")?.outOfSeason ?? 0 };
 }
 
 /**
@@ -104,7 +124,7 @@ export function drawSlot(
   const rules = readRules(db);
   const pool = readPool(db, slot.type, options.now ?? new Date());
   const shut = new Set(exclude);
-  const free = pool.filter((candidate) => !shut.has(candidate.recipe.id));
+  const free = pool.candidates.filter((candidate) => !shut.has(candidate.recipe.id));
   return pickFitting(free, slot, rules, options.random ?? Math.random)?.recipe;
 }
 
@@ -160,9 +180,24 @@ function categoryOf(min: number, quickMax: number, mediumMax: number): TimeCateg
   return min <= quickMax ? "quick" : min <= mediumMax ? "medium" : "long";
 }
 
-/** `min(weeks since last cooked, cap)²`, with never cooked counting neutrally. */
+/**
+ * `min(weeks since last cooked, cap)²`, with never cooked counting neutrally,
+ * times the season boost for a recipe that carries a season at all.
+ *
+ * The boost lands **once per recipe** rather than once per season: seasonal is
+ * a yes or a no and not a quantity, and per season a recipe with three active
+ * ones would come to ×8 and fill the plan by itself (SPEC "Boost"). Only main
+ * courses can get here with a season — the breakfast pool is read without the
+ * exclusion, so its seasons are display only and weigh nothing.
+ */
 function weightOf(candidate: Candidate, rules: Rules): number {
-  return Math.min(candidate.weeksSince ?? rules.neverCookedWeeks, rules.weightCap) ** 2;
+  const weight = Math.min(candidate.weeksSince ?? rules.neverCookedWeeks, rules.weightCap) ** 2;
+  return seasonal(candidate.recipe) ? weight * rules.seasonBoost : weight;
+}
+
+/** Whether the season has anything to say about this recipe at all. */
+function seasonal(recipe: Recipe): boolean {
+  return recipe.type === "main" && recipe.seasons.length > 0;
 }
 
 function weightedPick(list: Candidate[], rules: Rules, random: () => number): Candidate {
@@ -198,12 +233,30 @@ function age(candidate: Candidate): number {
   return candidate.weeksSince ?? Infinity;
 }
 
-/** Everything of one type that may be drawn at all, archived recipes excluded. */
-function readPool(db: DatabaseSync, type: RecipeType, now: Date): Candidate[] {
+/**
+ * Everything of one type that may be drawn at all, archived recipes excluded —
+ * and, for main courses, everything a season shuts out.
+ *
+ * The exclusion sits here rather than at the pick, so a fresh draft and a
+ * re-rolled card can't drift apart: a main course is drawable only while
+ * **every** season of its effective set is on. One active season doesn't save
+ * the inactive partner, and a recipe without a season is always in.
+ */
+function readPool(db: DatabaseSync, type: RecipeType, now: Date): Pool {
   const lastCooked = lastCookedWeeks(db, now);
-  return listRecipes(db)
-    .filter((recipe) => recipe.type === type && !recipe.archived)
-    .map((recipe) => ({ recipe, weeksSince: lastCooked.get(recipe.id) ?? null }));
+  const ofType = listRecipes(db).filter(
+    (recipe) => recipe.type === type && !recipe.archived,
+  );
+  const inSeason = ofType.filter(
+    (recipe) => !seasonal(recipe) || recipe.seasons.every((season) => season.active),
+  );
+  return {
+    candidates: inSeason.map((recipe) => ({
+      recipe,
+      weeksSince: lastCooked.get(recipe.id) ?? null,
+    })),
+    outOfSeason: ofType.length - inSeason.length,
+  };
 }
 
 /** Per recipe the most recent cook event, as a distance in weeks from now. */
@@ -228,6 +281,7 @@ function readRules(db: DatabaseSync): Rules {
     lockWeeks: need(settings, "rotation_lock_weeks"),
     weightCap: need(settings, "rotation_weight_cap"),
     neverCookedWeeks: need(settings, "rotation_never_cooked_weeks"),
+    seasonBoost: need(settings, "rotation_season_boost"),
     activeQuickMax: need(settings, "active_quick_max"),
     activeMediumMax: need(settings, "active_medium_max"),
     totalQuickMax: need(settings, "total_quick_max"),

@@ -155,10 +155,12 @@ export function apiRouter(db: DatabaseSync): Router {
     "POST /api/plan/draft": async (req) => {
       const body = await readJson<{ slots?: unknown }>(req);
       const wanted = readSlots(body.slots);
-      const slots = drawDraft(db, wanted);
+      const { slots, outOfSeason } = drawDraft(db, wanted);
       // A pool smaller than the plan yields fewer cards; the draft says so
-      // rather than leaving a gap unexplained.
-      return { slots, missing: wanted.length - slots.length };
+      // rather than leaving a gap unexplained — and names the seasonal share of
+      // it, which is the half the pool size can't explain (SPEC "Leere Karten
+      // erklären sich").
+      return { slots, missing: wanted.length - slots.length, outOfSeason };
     },
 
     // One card of the draft, drawn again. The client sends the filter back with
