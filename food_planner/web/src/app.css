@@ -261,6 +261,26 @@ h1 {
   color: var(--bad-fg);
 }
 
+/* The season in its own colour, apart from the three of the time categories —
+   it says something about the shop, not about the clock. */
+.badge.season {
+  background: var(--season-bg);
+  color: var(--season);
+}
+
+/* Off right now: still named, because a name nobody can read explains nothing. */
+.badge.season.off {
+  background: var(--chip);
+  color: var(--muted);
+}
+
+/* A row of the picker the dice would have passed over. Dimmed and no more —
+   the free choice reaches every recipe (SPEC "Manuell ersetzen erreicht weiter
+   jedes Rezept"). */
+.recipe-row.out-of-season {
+  opacity: 0.55;
+}
+
 .chevron {
   color: var(--muted);
   font-size: 20px;

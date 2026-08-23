@@ -9,6 +9,7 @@ import {
   activeCategory,
   api,
   appliedFrom,
+  draftHint,
   message,
   totalCategory,
   type Applied,
@@ -22,6 +23,7 @@ import {
   type WeekPlan,
 } from "./api.ts";
 import { recipeUrl } from "./link.ts";
+import { SeasonBadges } from "./SeasonBadges.tsx";
 
 /** What a filter chip rotates through; null is "egal". */
 const CATEGORIES: (TimeCategory | null)[] = [null, "quick", "medium", "long"];
@@ -211,6 +213,7 @@ export function PlanPage(props: {
   }
 
   if (draft) {
+    const hint = draftHint(draft.missing, draft.outOfSeason);
     return (
       <div className="page">
         <div className="page-head">
@@ -253,12 +256,9 @@ export function PlanPage(props: {
           />
         )}
 
-        {draft.missing > 0 && (
-          <div className="hint">
-            {draft.missing === 1 ? "Für ein Gericht" : `Für ${draft.missing} Gerichte`} gab es kein
-            Rezept mehr — der Pool ist kleiner als der Plan.
-          </div>
-        )}
+        {/* Names the season where it was the reason, and the pool size where
+            it wasn't — an empty card explains itself either way. */}
+        {hint && <div className="hint">{hint}</div>}
 
         {draft.slots.length === 0 && (
           <div className="empty">
@@ -341,7 +341,11 @@ export function PlanPage(props: {
   );
 }
 
-/** How a dish reads wherever it stands: name, both times coloured, portions. */
+/**
+ * How a dish reads wherever it stands: name, both times coloured, portions, and
+ * the seasons it carries. The card of the draft, the card of the plan and the
+ * row of the picker are all this, so the season stands at all three at once.
+ */
 function Dish(props: { recipe: Recipe; settings: Settings; type?: RecipeType }) {
   const { recipe, settings, type } = props;
   return (
@@ -358,6 +362,7 @@ function Dish(props: { recipe: Recipe; settings: Settings; type?: RecipeType }) 
           ⏱ {recipe.totalMin}
         </span>
         <span className="badge">{recipe.servings} Port.</span>
+        <SeasonBadges seasons={recipe.seasons} />
       </div>
     </>
   );
@@ -456,6 +461,11 @@ function DraftCard(props: {
   );
 }
 
+/** Whether the dice would have passed this recipe over, which the picker dims. */
+function outOfSeason(type: RecipeType, recipe: Recipe): boolean {
+  return type === "main" && recipe.seasons.some((season) => !season.active);
+}
+
 /**
  * The free choice for one card: search and the recipes of that slot's type.
  * A bottom sheet on the phone, a centred dialog from 900 px — the same markup
@@ -490,7 +500,16 @@ function Picker(props: {
 
         <div className="pick-list">
           {found.map((recipe) => (
-            <button key={recipe.id} className="recipe-row" onClick={() => onPick(recipe)}>
+            <button
+              key={recipe.id}
+              // Dimmed, not sorted away and not filtered out: the free choice
+              // reaches every recipe, and without the marking the difference
+              // between dice and hand would look like a bug. Only for main
+              // courses — a season on a breakfast recipe is display only, so
+              // dimming it there would claim a rule that isn't applied.
+              className={"recipe-row" + (outOfSeason(slot.type, recipe) ? " out-of-season" : "")}
+              onClick={() => onPick(recipe)}
+            >
               {/* No 🌅 here: every row of this list is of the slot's own type. */}
               <div className="recipe-main">
                 <Dish recipe={recipe} settings={settings} />

@@ -344,6 +344,29 @@ export function appliedFrom(appliedAt: string): string {
 }
 
 /**
+ * Why the draft has fewer cards than the plan asked for, or null while it has
+ * them all. Two counts meet here: `missing` is how many cards stayed empty,
+ * `outOfSeason` how many main courses the draw shut out because a season of
+ * theirs is off.
+ *
+ * Once the season shut something out, it is named instead of the pool size
+ * (SPEC "Leere Karten erklären sich"): the recipes are there, and blaming the
+ * pool would send whoever reads this to write a new recipe rather than to throw
+ * a switch.
+ */
+export function draftHint(missing: number, outOfSeason: number): string | null {
+  if (missing <= 0) return null;
+  const dishes = missing === 1 ? "Für ein Gericht" : `Für ${missing} Gerichte`;
+  const because =
+    outOfSeason <= 0
+      ? "der Pool ist kleiner als der Plan."
+      : outOfSeason === 1
+        ? "1 Rezept ist außer Saison."
+        : `${outOfSeason} Rezepte sind außer Saison.`;
+  return `${dishes} gab es kein Rezept mehr — ${because}`;
+}
+
+/**
  * Whether pasting this link is worth a fetch. The server checks the host again
  * — this is only here so the editor doesn't call the API for a blog link.
  */

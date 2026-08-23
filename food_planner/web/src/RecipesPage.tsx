@@ -1,6 +1,7 @@
 // The recipe list: search, filter chips, one row per recipe. What it shows
 // comes in as props — loading and the editor stay in App.
 import { useState } from "react";
+import { SeasonBadges } from "./SeasonBadges.tsx";
 import { activeCategory, totalCategory, type Recipe, type Settings } from "./api.ts";
 
 type Filter = "all" | "main" | "breakfast" | "archive";
@@ -88,6 +89,9 @@ export function RecipesPage(props: {
               <span className="badge">
                 {r.ingredients.length} {r.ingredients.length === 1 ? "Zutat" : "Zutaten"}
               </span>
+              {/* All of them, so the boost the generator gives this row reads as
+                  a reason rather than as luck. */}
+              <SeasonBadges seasons={r.seasons} />
             </div>
           </div>
           <span className="chevron">›</span>
