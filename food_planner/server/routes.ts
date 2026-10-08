@@ -6,6 +6,7 @@ import { deleteUnit, listUnits, renameUnit, reorderUnits } from "./units.ts";
 import { importCookidoo } from "./cookidoo.ts";
 import { HttpError, readJson } from "./http.ts";
 import { drawDraft, drawSlot, type SlotRequest, type TimeCategory } from "./draw.ts";
+import { addDish, removeDish, type DishInput } from "./dishes.ts";
 import { applyPlan, currentPlan, planHistory, type PlanEntry } from "./plan.ts";
 import { createRouter, type Router } from "./router.ts";
 import {
@@ -200,6 +201,20 @@ export function apiRouter(db: DatabaseSync): Router {
       return { plan, shopping: shoppingList(db) };
     },
 
+    // A one-off dish ("Weißwurst") on the plan that stands. Both writes answer
+    // like applying does, with the plan and the list: the dish shows on the one
+    // and its line items on the other.
+    "POST /api/plan/dishes": async (req) => {
+      const input = await readJson<DishInput>(req);
+      addDish(db, { name: input.name ?? "", ingredients: readDishIngredients(input.ingredients) });
+      return { plan: currentPlan(db), shopping: shoppingList(db) };
+    },
+
+    "DELETE /api/plan/dishes/:id": (_req, { id }) => {
+      removeDish(db, id);
+      return { plan: currentPlan(db), shopping: shoppingList(db) };
+    },
+
     // The list of the current plan, written when it was applied — null as long
     // as there is no plan to shop for.
     "GET /api/shopping": () => shoppingList(db),
@@ -237,6 +252,16 @@ function readEntries(raw: unknown): PlanEntry[] {
     }
     return { recipeId: item.recipeId as number, slotType: readSlotType(item?.slotType) };
   });
+}
+
+/**
+ * The line items of a one-off dish. Whether they are complete is `addDish`'s
+ * word; this only refuses what isn't a list.
+ */
+function readDishIngredients(raw: unknown): DishInput["ingredients"] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new HttpError(400, { error: "ingredients missing" });
+  return raw as DishInput["ingredients"];
 }
 
 /**

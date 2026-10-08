@@ -148,3 +148,36 @@ CREATE TABLE IF NOT EXISTS recipe_season_overrides (
   mode      TEXT NOT NULL CHECK (mode IN ('remove', 'add')),
   PRIMARY KEY (recipe_id, season_id)
 );
+
+-- ---- Eigene Gerichte ----
+
+-- A dish of the plan that is no recipe ("Weißwurst", a frozen pizza): eaten
+-- once, so it stays out of the recipe list and leaves no cook event — the
+-- rotation never hears of it. It hangs off the plan and goes when the plan is
+-- replaced, like everything else of that plan.
+CREATE TABLE IF NOT EXISTS plan_dishes (
+  id       INTEGER PRIMARY KEY,
+  plan_id  INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  name     TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0
+);
+
+-- What to buy for it, as structured as a recipe's line items: the shopping
+-- list counts them together with the recipes' lines and files them by the
+-- ingredient's category.
+CREATE TABLE IF NOT EXISTS plan_dish_ingredients (
+  id            INTEGER PRIMARY KEY,
+  dish_id       INTEGER NOT NULL REFERENCES plan_dishes(id) ON DELETE CASCADE,
+  ingredient_id INTEGER NOT NULL REFERENCES ingredients(id),
+  amount        REAL NOT NULL CHECK (amount > 0),
+  unit_id       INTEGER NOT NULL REFERENCES units(id),
+  position      INTEGER NOT NULL DEFAULT 0
+);
+
+-- The "from: Weißwurst" of a line. A table of its own because
+-- shopping_item_sources requires a recipe.
+CREATE TABLE IF NOT EXISTS shopping_item_dish_sources (
+  shopping_item_id INTEGER NOT NULL REFERENCES shopping_items(id) ON DELETE CASCADE,
+  dish_id          INTEGER NOT NULL REFERENCES plan_dishes(id) ON DELETE CASCADE,
+  PRIMARY KEY (shopping_item_id, dish_id)
+);

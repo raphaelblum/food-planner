@@ -161,12 +161,27 @@ export interface WeekPlan {
   /** When the plan was applied, UTC, `'2026-08-14 18:03:12'` — its name in the UI. */
   appliedAt: string;
   items: PlanItem[];
+  /** One-off dishes added to the plan after applying — no recipe, no rotation. */
+  dishes: PlanDish[];
+}
+
+/** A one-off dish of the plan ("Weißwurst") and what to buy for it. */
+export interface PlanDish {
+  id: number;
+  name: string;
+  ingredients: { ingredientId: number; name: string; amount: number; unit: string }[];
+}
+
+export interface DishInput {
+  name: string;
+  ingredients: { name: string; amount: number; unitId: number }[];
 }
 
 /** A plan before the current one, as the history shows it. */
 export interface HistoryEntry {
   appliedAt: string;
-  items: { slotType: RecipeType; name: string; link: string | null }[];
+  /** slotType and link are null for a one-off dish. */
+  items: { slotType: RecipeType | null; name: string; link: string | null }[];
 }
 
 /** One line of the shopping list: `count` is the multiplier, `2× 200 g Tomaten`. */
@@ -309,6 +324,11 @@ export const api = {
   planHistory: () => request<HistoryEntry[]>("api/plan/history"),
   apply: (items: PlanEntry[]) =>
     request<Applied>("api/plan", { method: "POST", body: JSON.stringify({ items }) }),
+  // Both answer like applying: the dish stands on the plan, its line items on
+  // the list.
+  addDish: (input: DishInput) =>
+    request<Applied>("api/plan/dishes", { method: "POST", body: JSON.stringify(input) }),
+  removeDish: (id: number) => request<Applied>(`api/plan/dishes/${id}`, { method: "DELETE" }),
   shopping: () => request<ShoppingList | null>("api/shopping"),
   // Every write answers with the whole list, so the screen never shows a state
   // the server doesn't have.

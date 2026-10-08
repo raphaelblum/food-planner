@@ -4,7 +4,8 @@
 // throw them away. When the next plan takes over, its list takes over with it;
 // the old one stays in the database but is shown nowhere (issue 09). Manual
 // lines are the exception: they belong to no plan and stay on the list until
-// they are bought or struck (issue 11).
+// they are bought or struck (issue 11). A one-off dish added to the plan later
+// adds its lines to the stored list rather than rewriting it.
 import type { DatabaseSync } from "node:sqlite";
 import { listCategories, UNSORTED } from "./categories.ts";
 import { httpMessage } from "./http.ts";
@@ -102,9 +103,115 @@ function aggregate(items: PlanItem[]): CountedLine[] {
 
   // The order inside a category. Sorted here so the stored positions already
   // carry it and a read doesn't have to sort again.
-  return [...lines.values()].sort(
-    (a, b) => a.name.localeCompare(b.name, "de") || a.amount - b.amount || a.unitId - b.unitId,
+  return [...lines.values()].sort(lineOrder);
+}
+
+/** The order of lines inside a category: by name, then amount, then unit. */
+function lineOrder(
+  a: { name: string; amount: number; unitId: number },
+  b: { name: string; amount: number; unitId: number },
+): number {
+  return a.name.localeCompare(b.name, "de") || a.amount - b.amount || a.unitId - b.unitId;
+}
+
+// ---- One-off dishes ----
+
+/**
+ * Puts a one-off dish's line items onto the plan's list. They are counted like
+ * a recipe's: a line that is already there takes one more, a new one goes in.
+ * A tick or strike on the line stays — whoever ticked `Breze` will see the
+ * count go up.
+ */
+export function addDishLines(db: DatabaseSync, planId: number, dishId: number): void {
+  const bump = db.prepare("UPDATE shopping_items SET count = count + 1 WHERE id = ?");
+  const insert = db.prepare(
+    `INSERT INTO shopping_items (plan_id, ingredient_id, amount, unit_id, count)
+     VALUES (?, ?, ?, ?, 1)`,
   );
+  const source = db.prepare(
+    `INSERT INTO shopping_item_dish_sources (shopping_item_id, dish_id) VALUES (?, ?)
+     ON CONFLICT DO NOTHING`,
+  );
+  for (const item of dishItems(db, dishId)) {
+    const found = findLine(db, planId, item);
+    let lineId: number;
+    if (found) {
+      bump.run(found.id);
+      lineId = found.id;
+    } else {
+      const res = insert.run(planId, item.ingredientId, item.amount, item.unitId);
+      lineId = Number(res.lastInsertRowid);
+    }
+    source.run(lineId, dishId);
+  }
+  sortPlanLines(db, planId);
+}
+
+/**
+ * Takes a dish's share off the list again: one count per line item, and the
+ * line goes once nothing is left of it. The source rows go with the dish.
+ */
+export function removeDishLines(db: DatabaseSync, planId: number, dishId: number): void {
+  const drop = db.prepare("UPDATE shopping_items SET count = count - 1 WHERE id = ?");
+  const remove = db.prepare("DELETE FROM shopping_items WHERE id = ?");
+  for (const item of dishItems(db, dishId)) {
+    const found = findLine(db, planId, item);
+    if (!found) continue;
+    if (found.count > 1) drop.run(found.id);
+    else remove.run(found.id);
+  }
+}
+
+interface LineKey {
+  ingredientId: number;
+  amount: number;
+  unitId: number;
+}
+
+function dishItems(db: DatabaseSync, dishId: number): LineKey[] {
+  return db
+    .prepare(
+      `SELECT ingredient_id AS ingredientId, amount, unit_id AS unitId
+         FROM plan_dish_ingredients
+        WHERE dish_id = ?
+        ORDER BY position, id`,
+    )
+    .all(dishId) as unknown as LineKey[];
+}
+
+/** The plan's line with the same key `aggregate` counts by. */
+function findLine(
+  db: DatabaseSync,
+  planId: number,
+  key: LineKey,
+): { id: number; count: number } | undefined {
+  return db
+    .prepare(
+      `SELECT id, count FROM shopping_items
+        WHERE plan_id = ? AND ingredient_id = ? AND amount = ? AND unit_id = ?`,
+    )
+    .get(planId, key.ingredientId, key.amount, key.unitId) as
+    | { id: number; count: number }
+    | undefined;
+}
+
+/**
+ * Numbers the plan's lines again in the order `aggregate` gives them, so a line
+ * added later stands where it would have stood from the start rather than at
+ * the end of its category.
+ */
+function sortPlanLines(db: DatabaseSync, planId: number): void {
+  const rows = db
+    .prepare(
+      `SELECT s.id, i.name, s.amount, s.unit_id AS unitId
+         FROM shopping_items s
+         JOIN ingredients i ON i.id = s.ingredient_id
+        WHERE s.plan_id = ?`,
+    )
+    .all(planId) as unknown as { id: number; name: string; amount: number; unitId: number }[];
+  rows.sort(lineOrder);
+  const update = db.prepare("UPDATE shopping_items SET position = ? WHERE id = ?");
+  rows.forEach((row, i) => update.run(i, row.id));
 }
 
 // ---- The shopping trip ----
@@ -200,7 +307,7 @@ export function shoppingList(db: DatabaseSync): ShoppingList | null {
  * `plan.ts` (repeated here because a runtime import would close a cycle:
  * `plan.ts` already imports `writeShoppingList` from this file).
  */
-function currentPlanId(db: DatabaseSync): number | null {
+export function currentPlanId(db: DatabaseSync): number | null {
   const plan = db
     .prepare("SELECT id FROM plans ORDER BY created_at DESC, id DESC LIMIT 1")
     .get() as { id: number } | undefined;
@@ -244,18 +351,29 @@ function readLines(db: DatabaseSync, planId: number): LineRow[] {
   }));
 }
 
-/** The dish names per line, in the order the dishes were written. */
+/**
+ * The dish names per line, in the order the dishes were written — the recipes
+ * of the plan first, then the one-off dishes in the order they were added.
+ */
 function readSources(db: DatabaseSync, planId: number): Map<number, string[]> {
   const rows = db
     .prepare(
-      `SELECT src.shopping_item_id AS itemId, r.name AS name
-         FROM shopping_item_sources src
-         JOIN shopping_items s ON s.id = src.shopping_item_id
-         JOIN recipes r        ON r.id = src.recipe_id
-        WHERE s.plan_id = ?
-        ORDER BY src.id`,
+      `SELECT itemId, name FROM (
+         SELECT src.shopping_item_id AS itemId, r.name AS name, 0 AS oneOff, src.id AS rank
+           FROM shopping_item_sources src
+           JOIN shopping_items s ON s.id = src.shopping_item_id
+           JOIN recipes r        ON r.id = src.recipe_id
+          WHERE s.plan_id = ?
+         UNION ALL
+         SELECT ds.shopping_item_id, d.name, 1, d.position
+           FROM shopping_item_dish_sources ds
+           JOIN shopping_items s ON s.id = ds.shopping_item_id
+           JOIN plan_dishes d    ON d.id = ds.dish_id
+          WHERE s.plan_id = ?
+       )
+       ORDER BY oneOff, rank`,
     )
-    .all(planId) as unknown as { itemId: number; name: string }[];
+    .all(planId, planId) as unknown as { itemId: number; name: string }[];
 
   const byItem = new Map<number, string[]>();
   for (const row of rows) append(byItem, row.itemId, row.name);

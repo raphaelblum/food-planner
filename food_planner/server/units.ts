@@ -89,23 +89,28 @@ export function deleteUnit(db: DatabaseSync, id: number): void {
 }
 
 /**
- * Why the unit can't go, or null if it can. Both places that point at it are
+ * Why the unit can't go, or null if it can. Every place that points at it is
  * named: a recipe is repaired by editing it, while a shopping list of the week
- * keeps its unit until the next plan replaces it.
+ * keeps its unit until the next plan replaces it, and a one-off dish keeps it
+ * for the history.
  */
 function whyItStays(db: DatabaseSync, { id, name }: Unit): string | null {
-  const { recipeLines, listLines } = db
+  const { recipeLines, dishLines, listLines } = db
     .prepare(
-      `SELECT (SELECT COUNT(*) FROM recipe_ingredients WHERE unit_id = ?) AS recipeLines,
-              (SELECT COUNT(*) FROM shopping_items    WHERE unit_id = ?) AS listLines`,
+      `SELECT (SELECT COUNT(*) FROM recipe_ingredients    WHERE unit_id = ?) AS recipeLines,
+              (SELECT COUNT(*) FROM plan_dish_ingredients WHERE unit_id = ?) AS dishLines,
+              (SELECT COUNT(*) FROM shopping_items        WHERE unit_id = ?) AS listLines`,
     )
-    .get(id, id) as { recipeLines: number; listLines: number };
+    .get(id, id, id) as { recipeLines: number; dishLines: number; listLines: number };
 
   const places: string[] = [];
   if (recipeLines > 0) {
     places.push(`in ${recipeLines} ${recipeLines === 1 ? "Zutatenzeile" : "Zutatenzeilen"}`);
   }
+  if (dishLines > 0) places.push("bei einem eigenen Gericht");
   if (listLines > 0) places.push("auf der Einkaufsliste");
   if (places.length === 0) return null;
-  return `„${name}" steht noch ${places.join(" und ")}.`;
+  const last = places.pop()!;
+  const listed = places.length > 0 ? `${places.join(", ")} und ${last}` : last;
+  return `„${name}" steht noch ${listed}.`;
 }

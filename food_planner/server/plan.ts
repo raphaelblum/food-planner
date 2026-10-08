@@ -5,6 +5,7 @@
 // not the calendar week, so the ISO week is rotation metadata and nothing else.
 import type { DatabaseSync } from "node:sqlite";
 import { inTransaction } from "./db.ts";
+import { listDishes, type PlanDish } from "./dishes.ts";
 import { httpMessage } from "./http.ts";
 import { listRecipes, type Recipe, type RecipeType } from "./recipes.ts";
 import { sweepDoneManualLines, writeShoppingList } from "./shopping.ts";
@@ -28,12 +29,17 @@ export interface WeekPlan {
   /** When the plan was applied, UTC, `'2026-08-14 18:03:12'` — its name in the UI. */
   appliedAt: string;
   items: PlanItem[];
+  /** The one-off dishes added to the plan after it was applied (`dishes.ts`). */
+  dishes: PlanDish[];
 }
 
-/** A plan as the history shows it: its name, and the dishes with their links. */
+/**
+ * A plan as the history shows it: its name, and the dishes with their links.
+ * A one-off dish has neither a slot type nor a link.
+ */
 export interface HistoryEntry {
   appliedAt: string;
-  items: { slotType: RecipeType; name: string; link: string | null }[];
+  items: { slotType: RecipeType | null; name: string; link: string | null }[];
 }
 
 /**
@@ -74,7 +80,7 @@ export function applyPlan(db: DatabaseSync, entries: PlanEntry[], now = new Date
     // go, the still-open errands stay on the fresh list (issue 11).
     sweepDoneManualLines(db);
 
-    return { week, appliedAt, items };
+    return { week, appliedAt, items, dishes: [] };
   });
 }
 
@@ -128,6 +134,7 @@ export function currentPlan(db: DatabaseSync): WeekPlan | null {
     week: plan.week,
     appliedAt: plan.appliedAt,
     items: rows.map((row) => ({ slotType: row.slotType, recipe: byId.get(row.recipeId)! })),
+    dishes: listDishes(db, plan.id),
   };
 }
 
@@ -139,20 +146,30 @@ export function currentPlan(db: DatabaseSync): WeekPlan | null {
 export function planHistory(db: DatabaseSync): HistoryEntry[] {
   const rows = db
     .prepare(
-      `SELECT p.id AS planId, p.created_at AS appliedAt,
-              r.name, r.link, i.slot_type AS slotType
-         FROM plans p
-         JOIN plan_items i ON i.plan_id = p.id
-         JOIN recipes r    ON r.id = i.recipe_id
-        WHERE p.id <> (SELECT id FROM plans ORDER BY created_at DESC, id DESC LIMIT 1)
-        ORDER BY p.created_at DESC, p.id DESC, i.position, i.id`,
+      `WITH earlier AS (
+         SELECT id, created_at FROM plans
+          WHERE id <> (SELECT id FROM plans ORDER BY created_at DESC, id DESC LIMIT 1)
+       )
+       SELECT planId, appliedAt, name, link, slotType FROM (
+         SELECT p.id AS planId, p.created_at AS appliedAt, r.name, r.link,
+                i.slot_type AS slotType, 0 AS oneOff, i.position, i.id AS rowId
+           FROM earlier p
+           JOIN plan_items i ON i.plan_id = p.id
+           JOIN recipes r    ON r.id = i.recipe_id
+         -- The one-off dishes after the drawn ones, as the plan view shows them.
+         UNION ALL
+         SELECT p.id, p.created_at, d.name, NULL, NULL, 1, d.position, d.id
+           FROM earlier p
+           JOIN plan_dishes d ON d.plan_id = p.id
+       )
+       ORDER BY appliedAt DESC, planId DESC, oneOff, position, rowId`,
     )
     .all() as unknown as {
     planId: number;
     appliedAt: string;
     name: string;
     link: string | null;
-    slotType: RecipeType;
+    slotType: RecipeType | null;
   }[];
 
   const entries: HistoryEntry[] = [];

@@ -122,6 +122,15 @@ export function App() {
           setShopping(applied.shopping);
           setArea("shopping");
         }}
+        units={units}
+        ingredients={ingredients}
+        // A one-off dish stays in the plan area; its line items may have
+        // brought new ingredients, which the autocomplete should know next time.
+        onPlanChanged={(changed) => {
+          setPlan(changed.plan);
+          setShopping(changed.shopping);
+          void api.ingredients().then(setIngredients);
+        }}
       />
     ) : area === "shopping" ? (
       <ShoppingPage list={shopping} onList={setShopping} categories={categories} />

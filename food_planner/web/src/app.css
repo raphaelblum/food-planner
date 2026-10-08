@@ -430,6 +430,20 @@ a.icon-button {
   padding: 10px;
 }
 
+/* What a one-off dish brings onto the list, where a recipe card has its times. */
+.dish-items {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* The form of a one-off dish grows with its rows, so it scrolls on the phone
+   rather than pushing its button off the screen. */
+.dish-sheet {
+  max-height: 90%;
+  overflow-y: auto;
+}
+
 /* One past week, in the plan card's clothes — read-only, so no handles but
    the recipe links. */
 .history-week {

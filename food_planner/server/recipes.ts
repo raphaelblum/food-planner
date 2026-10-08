@@ -187,7 +187,7 @@ export function validate(
  * category, so new ingredients land in "Sonstiges" and get sorted in
  * wherever the shopping list needs them.
  */
-function ensureIngredient(db: DatabaseSync, name: string): number {
+export function ensureIngredient(db: DatabaseSync, name: string): number {
   const clean = name.trim();
   const found = db
     .prepare("SELECT id FROM ingredients WHERE lower(name) = lower(?)")

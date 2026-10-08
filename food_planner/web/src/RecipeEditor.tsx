@@ -18,7 +18,8 @@ import {
   type Unit,
 } from "./api.ts";
 
-interface Row {
+/** One ingredient line while it is typed; the amount stays a string until saved. */
+export interface Row {
   name: string;
   amount: string;
   unitId: number;
@@ -381,7 +382,7 @@ export function RecipeEditor(props: {
   );
 }
 
-function IngredientRow(props: {
+export function IngredientRow(props: {
   row: Row;
   units: Unit[];
   ingredients: Ingredient[];

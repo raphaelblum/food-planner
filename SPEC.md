@@ -151,6 +151,23 @@ Rezepte pro Plan).
 5. Erneutes Übernehmen in derselben Woche **ersetzt** den bestehenden Plan;
    dessen Koch-Events werden zurückgenommen.
 
+### Eigene Gerichte
+
+Zum übernommenen Plan kommt per **„＋ Eigenes Gericht“** einmalig etwas
+dazu, das kein Rezept ist, z. B. ein Fertiggericht oder Weißwurst. Es hat einen
+Namen und optional Zutatenzeilen (Menge · Einheit · Zutat, wie im Rezept,
+Einheit vorbelegt mit `Stück`).
+
+- Die Zutaten kommen sofort auf die Einkaufsliste des Plans. Sie werden mit den
+  Zeilen der Rezepte zusammengezählt und nach Kategorie einsortiert.
+- Ein eigenes Gericht ist **kein Rezept**: Es steht nicht in der Rezeptliste,
+  schreibt kein Koch-Event und spielt für die Rotation keine Rolle.
+- Es lässt sich wieder entfernen. Dabei geht genau sein Anteil von der
+  Einkaufsliste.
+- Es gehört zu seinem Plan: Ersetzt eine erneute Übernahme in derselben Woche
+  den Plan, geht es mit. In der Historie erscheint es beim Plan, zu dem es
+  gehörte.
+
 ## Saison
 
 Der Plan soll im Mai nach Spargel und im Oktober nach Kürbis greifen, ohne dass

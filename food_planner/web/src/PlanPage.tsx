@@ -13,16 +13,21 @@ import {
   message,
   totalCategory,
   type Applied,
+  type DishInput,
   type Draft,
   type DraftSlot,
+  type Ingredient,
+  type PlanDish,
   type Recipe,
   type RecipeType,
   type Settings,
   type SlotRequest,
   type TimeCategory,
+  type Unit,
   type WeekPlan,
 } from "./api.ts";
 import { recipeUrl } from "./link.ts";
+import { IngredientRow, type Row } from "./RecipeEditor.tsx";
 import { SeasonBadges } from "./SeasonBadges.tsx";
 
 /** What a filter chip rotates through; null is "egal". */
@@ -75,8 +80,14 @@ export function PlanPage(props: {
   plan: WeekPlan | null;
   /** Takes the plan and its fresh shopping list, and leads on into the shopping area. */
   onApplied: (applied: Applied) => void;
+  /** For the line items of a one-off dish, which are typed like a recipe's. */
+  units: Unit[];
+  ingredients: Ingredient[];
+  /** A one-off dish was added or removed: the plan and the list both moved. */
+  onPlanChanged: (changed: Applied) => void;
 }) {
-  const { settings, recipes, draft, onDraft, plan, onApplied } = props;
+  const { settings, recipes, draft, onDraft, plan, onApplied, units, ingredients, onPlanChanged } =
+    props;
   const [filters, setFilters] = useState<SlotFilter[]>(() =>
     Array.from({ length: storedCount() }, () => NO_FILTER),
   );
@@ -95,6 +106,10 @@ export function PlanPage(props: {
   // The weeks before this one, a subpage of the area (issue 09). Like the
   // generator it is a way of looking, not state worth keeping across areas.
   const [showHistory, setShowHistory] = useState(false);
+  /** The form for a one-off dish is open. */
+  const [addingDish, setAddingDish] = useState(false);
+  /** The one-off dish being removed right now; only its own button goes quiet. */
+  const [removing, setRemoving] = useState<number | null>(null);
 
   const setCount = (count: number) => {
     if (count < 1 || count > MAX_MAINS) return;
@@ -182,6 +197,18 @@ export function PlanPage(props: {
     }
   };
 
+  const removeDish = async (dish: PlanDish) => {
+    setRemoving(dish.id);
+    setError(null);
+    try {
+      onPlanChanged(await api.removeDish(dish.id));
+    } catch (err) {
+      setError(`„${dish.name}" wurde nicht entfernt: ${message(err)}`);
+    } finally {
+      setRemoving(null);
+    }
+  };
+
   if (showHistory) {
     return <HistoryPage onBack={() => setShowHistory(false)} />;
   }
@@ -204,6 +231,33 @@ export function PlanPage(props: {
         {plan.items.map((item) => (
           <Card key={item.recipe.id} type={item.slotType} recipe={item.recipe} settings={settings} />
         ))}
+
+        {plan.dishes.map((dish) => (
+          <DishCard
+            key={dish.id}
+            dish={dish}
+            removing={removing === dish.id}
+            onRemove={() => removeDish(dish)}
+          />
+        ))}
+
+        {error && <div className="banner">{error}</div>}
+
+        <button className="add" onClick={() => setAddingDish(true)}>
+          ＋ Eigenes Gericht
+        </button>
+
+        {addingDish && (
+          <DishSheet
+            units={units}
+            ingredients={ingredients}
+            onClose={() => setAddingDish(false)}
+            onAdded={(changed) => {
+              setAddingDish(false);
+              onPlanChanged(changed);
+            }}
+          />
+        )}
 
         <button className="bar-link history-link" onClick={() => setShowHistory(true)}>
           Frühere Wochen ›
@@ -403,6 +457,136 @@ function Card(props: { type: RecipeType; recipe: Recipe; settings: Settings }) {
             </a>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A one-off dish of the plan: its name and what was bought for it. No times
+ * and no link — there is no recipe behind it — but a way off the plan again,
+ * which also takes its line items off the list.
+ */
+function DishCard(props: { dish: PlanDish; removing: boolean; onRemove: () => void }) {
+  const { dish, removing, onRemove } = props;
+  return (
+    <div className="draft-card">
+      <div className="draft-top">
+        <div>
+          <b>{dish.name}</b>
+          {dish.ingredients.length > 0 && (
+            <div className="dish-items">
+              {dish.ingredients.map((i) => `${i.amount} ${i.unit} ${i.name}`).join(" · ")}
+            </div>
+          )}
+        </div>
+
+        <div className="draft-actions">
+          <button
+            className="icon-button"
+            onClick={onRemove}
+            disabled={removing}
+            aria-label={`Entfernen: ${dish.name}`}
+            title="Aus dem Plan entfernen"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The form for a one-off dish: a name and the line items, typed like a
+ * recipe's so the list can file them by category and count them with the
+ * recipes' lines. `Stück` comes first because that is what a ready meal is
+ * bought in — 4 Weißwürste, 2 Brezen.
+ */
+function DishSheet(props: {
+  units: Unit[];
+  ingredients: Ingredient[];
+  onClose: () => void;
+  onAdded: (changed: Applied) => void;
+}) {
+  const { units, ingredients, onClose, onAdded } = props;
+  const defaultUnit = (units.find((u) => u.name === "Stück") ?? units[0])?.id ?? 1;
+  const emptyRow = (): Row => ({ name: "", amount: "", unitId: defaultUnit });
+  const [name, setName] = useState("");
+  const [rows, setRows] = useState<Row[]>(() => [emptyRow()]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    if (!name.trim()) {
+      setError("Ein Name fehlt.");
+      return;
+    }
+    const input: DishInput = {
+      name: name.trim(),
+      // An untouched row is the one the form starts with, not a half line.
+      ingredients: rows
+        .filter((r) => r.name.trim() || r.amount.trim())
+        .map((r) => ({ name: r.name.trim(), amount: Number(r.amount) || 0, unitId: r.unitId })),
+    };
+    setBusy(true);
+    setError(null);
+    try {
+      onAdded(await api.addDish(input));
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="sheet-back" onClick={onClose}>
+      <div className="sheet dish-sheet" onClick={(e) => e.stopPropagation()}>
+        <b>Eigenes Gericht</b>
+
+        <label className="field">
+          <span>Name</span>
+          <input
+            placeholder="z. B. Weißwurst"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoFocus
+          />
+        </label>
+
+        <div className="field">
+          <span>Einkaufen (optional)</span>
+          <div className="rows">
+            {rows.map((row, i) => (
+              <IngredientRow
+                key={i}
+                row={row}
+                units={units}
+                ingredients={ingredients}
+                onChange={(patch) =>
+                  setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+                }
+                onRemove={() => setRows(rows.filter((_, j) => j !== i))}
+              />
+            ))}
+          </div>
+          <button className="add" onClick={() => setRows([...rows, emptyRow()])}>
+            ＋ Zutat hinzufügen
+          </button>
+        </div>
+
+        <div className="hint">
+          Kommt nur in diesen Plan und auf die Einkaufsliste — kein Rezept, keine Rotation.
+        </div>
+
+        {error && <div className="banner">{error}</div>}
+
+        <button className="primary" onClick={submit} disabled={busy}>
+          {busy ? "Fügt hinzu …" : "Hinzufügen"}
+        </button>
+        <button className="bar-link" onClick={onClose}>
+          Abbrechen
+        </button>
       </div>
     </div>
   );
