@@ -4,7 +4,7 @@
 // edges instead of one bar running backwards (issue 03).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { coveredMonths } from "./year.ts";
+import { coveredMonths, periodLabel } from "./year.ts";
 
 test("a period inside the year fills its months", () => {
   // Spargelsaison, April to June.
@@ -32,4 +32,25 @@ test("a season without months fills nothing", () => {
   assert.deepEqual(coveredMonths(null, null), []);
   assert.deepEqual(coveredMonths(4, null), []);
   assert.deepEqual(coveredMonths(null, 6), []);
+});
+
+test("names a period by its two months, in Austrian German", () => {
+  // Spargelsaison, and the Jänner the app says rather than Januar (like the
+  // "de-AT" the plan's dates are formatted with).
+  assert.equal(periodLabel(4, 6), "April–Juni");
+  assert.equal(periodLabel(1, 3), "Jänner–März");
+});
+
+test("names a single-month period once", () => {
+  assert.equal(periodLabel(8, 8), "August");
+});
+
+test("names a period across the turn of the year in the order it runs", () => {
+  // September–Februar, not Februar–September: the period runs out of the year.
+  assert.equal(periodLabel(9, 2), "September–Februar");
+});
+
+test("has no name for a season without months", () => {
+  assert.equal(periodLabel(null, null), null);
+  assert.equal(periodLabel(9, null), null);
 });

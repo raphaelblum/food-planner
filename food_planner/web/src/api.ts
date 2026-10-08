@@ -267,6 +267,12 @@ export const api = {
   /** The "keine" of the dropdown: to be had all year again. */
   clearIngredientSeason: (id: number) =>
     request<Ingredient[]>(`api/ingredients/${id}/season`, { method: "DELETE" }),
+  /**
+   * "Heuer nicht": the question rests for this season year without the season
+   * being switched on. The whole list comes back, so the card is gone with it.
+   */
+  declineSeason: (id: number) =>
+    request<Season[]>(`api/seasons/${id}/decline`, { method: "POST" }),
   recipes: () => request<Recipe[]>("api/recipes"),
   create: (input: RecipeInput) =>
     request<Recipe>("api/recipes", { method: "POST", body: JSON.stringify(input) }),

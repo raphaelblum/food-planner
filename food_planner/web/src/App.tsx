@@ -192,7 +192,16 @@ export function App() {
     ) : undefined;
 
   return (
-    <AppShell area={area} onArea={setArea} overlay={overlay}>
+    <AppShell
+      area={area}
+      onArea={setArea}
+      // The only thing that ever asks for attention so far: a season whose
+      // month has come, or one still on after its months are over. The
+      // exclusion is hard, so a season nobody switched on takes its recipes out
+      // of the dice silently — this dot is what saves them (issue 06).
+      dots={seasons.some((season) => season.due !== null) ? ["season"] : []}
+      overlay={overlay}
+    >
       {page}
     </AppShell>
   );

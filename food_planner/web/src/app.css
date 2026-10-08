@@ -160,6 +160,18 @@ h1 {
   font-weight: 600;
 }
 
+/* Something in that area is waiting to be looked at. In the season's colour,
+   because so far that is the only thing that ever asks. */
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 4px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--season);
+}
+
 /* ---- List ---- */
 
 .primary {
@@ -1209,6 +1221,37 @@ a.icon-button {
   background: var(--muted);
   opacity: 0.55;
   margin-left: 10px;
+}
+
+/* What the months ask, asked once and answerable in one tap. It sits in the
+   season area and nowhere else — in the plan it would interrupt the cooking
+   with administration. */
+.suggest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: var(--season-bg);
+  border: 1px solid var(--season-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.suggest b {
+  font-size: 15px;
+  color: var(--season);
+}
+
+/* The hint sits inside the card here, so it keeps its own spacing. */
+.suggest .hint {
+  margin-top: 2px;
+}
+
+.suggest-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* One ingredient, one season at most — the only place an assignment is made. */

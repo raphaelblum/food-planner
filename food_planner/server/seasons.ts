@@ -37,6 +37,9 @@ interface SeasonRow extends Omit<Season, "active" | "due"> {
   active: number;
 }
 
+/** A season as stored: everything but what its months ask for right now. */
+type Stored = Omit<Season, "due">;
+
 // ---- Reading ----
 
 /**
@@ -92,7 +95,7 @@ export function effectiveSeasons(db: DatabaseSync): Map<number, RecipeSeason[]> 
  * calendar, and a season without months has no bar to sort into, so it goes
  * last.
  */
-function readSeasons(db: DatabaseSync): Omit<Season, "due">[] {
+function readSeasons(db: DatabaseSync): Stored[] {
   const rows = db
     .prepare(
       `SELECT id, name, active,
@@ -136,13 +139,27 @@ function readOverrides(
  * apricot season would stay on until next July. A season without months asks
  * nothing; it is a pure hand switch.
  */
-function dueOf(season: Omit<Season, "due">, now: Date): Due {
+function dueOf(season: Stored, now: Date): Due {
+  // A season without months is a pure hand switch and asks nothing, which is a
+  // different thing from a month lying outside a period.
   if (season.monthFrom === null || season.monthTo === null) return null;
-  const inside = covers(season.monthFrom, season.monthTo, month(now));
-  if (season.active) return inside ? null : "off";
+  const year = openSeasonYear(season, now);
+  if (season.active) return year === null ? "off" : null;
   // "Heuer nicht" holds for one season year, not forever.
-  const declined = season.declinedYear === seasonYear(season.monthFrom, season.monthTo, now);
-  return inside && !declined ? "on" : null;
+  return year !== null && season.declinedYear !== year ? "on" : null;
+}
+
+/**
+ * The season year the running month belongs to, or null when it lies outside
+ * the period — and for a season without months, which has no season year at
+ * all. This is the one question three things ask: what is due, what a decline
+ * is a word about, and whether switching off is one.
+ */
+function openSeasonYear(season: Stored, now: Date): number | null {
+  const { monthFrom, monthTo } = season;
+  if (monthFrom === null || monthTo === null) return null;
+  if (!covers(monthFrom, monthTo, month(now))) return null;
+  return seasonYear(monthFrom, monthTo, now);
 }
 
 /**
@@ -176,19 +193,47 @@ function month(now: Date): number {
 /**
  * Throws the switch — the only thing that decides what applies, on the first
  * day of April as on any other (SPEC "Geschaltet wird ausschließlich von
- * Hand"). Switching on also drops the declined year: whoever says yes this year
- * has taken the "not this year" back, and next year the app asks again.
+ * Hand").
+ *
+ * Switching on drops the declined year: whoever says yes this year has taken
+ * the "not this year" back, and next year the app asks again. Switching off
+ * **inside** the period sets it, because that is the same word as "Heuer
+ * nicht" — being asked again next week after switching off on purpose would be
+ * the app contradicting whoever threw the switch. Switching off **outside** the
+ * period is something else entirely: it is the "ausschalten" suggestion being
+ * obeyed, and it says nothing about next year.
  */
-export function setSeasonActive(db: DatabaseSync, id: number, active: boolean): void {
-  const res = db
-    .prepare(
-      `UPDATE seasons
-          SET active = ?,
-              declined_year = CASE WHEN ? THEN NULL ELSE declined_year END
-        WHERE id = ?`,
-    )
-    .run(active ? 1 : 0, active ? 1 : 0, id);
-  if (res.changes === 0) throw httpMessage(404, `unknown season ${id}`);
+export function setSeasonActive(
+  db: DatabaseSync,
+  id: number,
+  active: boolean,
+  now: Date,
+): void {
+  const season = needSeason(db, id);
+  if (active) {
+    db.prepare("UPDATE seasons SET active = 1, declined_year = NULL WHERE id = ?").run(id);
+    return;
+  }
+  // COALESCE rather than a plain write: outside the period there is nothing to
+  // set, and a decline already standing is not to be cleared either.
+  db.prepare(
+    "UPDATE seasons SET active = 0, declined_year = COALESCE(?, declined_year) WHERE id = ?",
+  ).run(openSeasonYear(season, now), id);
+}
+
+/**
+ * "Heuer nicht": the question rests for this season year without the season
+ * being switched on (SPEC "Ablehnen gilt für ein Saison-Jahr"). Only an open
+ * question can be answered — a season that is already on, one whose month has
+ * not come, and one without months at all are asking nothing.
+ */
+export function declineSeason(db: DatabaseSync, id: number, now: Date): void {
+  const season = needSeason(db, id);
+  const year = openSeasonYear(season, now);
+  if (year === null || season.active) {
+    throw httpMessage(409, `season ${id} is not asking to be switched on`);
+  }
+  db.prepare("UPDATE seasons SET declined_year = ? WHERE id = ?").run(year, id);
 }
 
 /**
@@ -244,10 +289,19 @@ export function clearRecipeSeason(db: DatabaseSync, recipeId: number, seasonId: 
   );
 }
 
-function needSeason(db: DatabaseSync, id: number): void {
-  if (!db.prepare("SELECT id FROM seasons WHERE id = ?").get(id)) {
-    throw httpMessage(404, `unknown season ${id}`);
-  }
+/** The stored season, or a 404 — its months are what the writers judge by. */
+function needSeason(db: DatabaseSync, id: number): Stored {
+  const row = db
+    .prepare(
+      `SELECT id, name, active,
+              month_from    AS monthFrom,
+              month_to      AS monthTo,
+              declined_year AS declinedYear
+         FROM seasons WHERE id = ?`,
+    )
+    .get(id) as unknown as SeasonRow | undefined;
+  if (!row) throw httpMessage(404, `unknown season ${id}`);
+  return { ...row, active: row.active === 1 };
 }
 
 function needIngredient(db: DatabaseSync, id: number): void {

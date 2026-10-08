@@ -9,7 +9,7 @@
 // app where an ingredient gets its season.
 import { useState } from "react";
 import { api, message, type Ingredient, type Season } from "./api.ts";
-import { covers, MONTH_INITIALS, MONTHS } from "./year.ts";
+import { covers, monthName, MONTH_INITIALS, MONTHS, periodLabel } from "./year.ts";
 
 type View = "year" | "ingredients";
 
@@ -58,6 +58,23 @@ export function SeasonsPage(props: {
 
       {error && <div className="banner">{error}</div>}
 
+      {/* Above the toggle, so a forgotten season is seen from either view — and
+          only here: a banner in the plan area would ask for administration in
+          the middle of planning what to cook (SPEC "Aktivierung und
+          Vorschlag"). */}
+      {seasons
+        .filter((season) => season.due !== null)
+        .map((season) => (
+          <SuggestionCard
+            key={season.id}
+            season={season}
+            onSwitch={(active) =>
+              void write(() => api.setSeasonActive(season.id, active), onSeasons)
+            }
+            onDecline={() => void write(() => api.declineSeason(season.id), onSeasons)}
+          />
+        ))}
+
       {view === "year" ? (
         <YearView
           seasons={seasons}
@@ -80,6 +97,59 @@ export function SeasonsPage(props: {
           }
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * What the months ask of one season, and the answers. Two directions, because
+ * without the second one the apricot season would stay on until next July.
+ *
+ * "Heuer nicht" is only offered in the switch-on direction: it says something
+ * about a season year, and there is nothing to say about one whose months are
+ * already over — that card is answered by switching off, which outside the
+ * period sets no mark.
+ */
+function SuggestionCard(props: {
+  season: Season;
+  onSwitch: (active: boolean) => void;
+  onDecline: () => void;
+}) {
+  const { season, onSwitch, onDecline } = props;
+  const period = periodLabel(season.monthFrom, season.monthTo);
+
+  if (season.due === "off") {
+    return (
+      <div className="suggest over">
+        <div>
+          <b>{season.name} ausschalten?</b>
+          <div className="hint">Der Zeitraum {period} ist vorbei.</div>
+        </div>
+        <div className="suggest-buttons">
+          <button className="primary" onClick={() => onSwitch(false)}>
+            Ausschalten
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="suggest">
+      <div>
+        <b>{season.name} einschalten?</b>
+        <div className="hint">
+          Es ist {monthName(currentMonth())} — der Zeitraum ist {period}.
+        </div>
+      </div>
+      <div className="suggest-buttons">
+        <button className="bar-link" onClick={onDecline}>
+          Heuer nicht
+        </button>
+        <button className="primary" onClick={() => onSwitch(true)}>
+          Einschalten
+        </button>
+      </div>
     </div>
   );
 }

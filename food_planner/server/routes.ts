@@ -30,6 +30,7 @@ import {
 import {
   clearIngredientSeason,
   clearRecipeSeason,
+  declineSeason,
   listSeasons,
   setIngredientSeason,
   setRecipeSeason,
@@ -113,7 +114,16 @@ export function apiRouter(db: DatabaseSync): Router {
     // disappear with the same tap.
     "POST /api/seasons/:id/active": async (req, { id }) => {
       const { active } = await readJson<{ active?: unknown }>(req);
-      setSeasonActive(db, id, readSwitch(active));
+      // The date goes in because switching off inside the period is itself a
+      // "not this year" — which month it is decides that (`seasons.ts`).
+      setSeasonActive(db, id, readSwitch(active), new Date());
+      return listSeasons(db, new Date());
+    },
+
+    // "Heuer nicht": the third gesture of the suggestion card, and the only one
+    // that changes nothing about what applies.
+    "POST /api/seasons/:id/decline": (_req, { id }) => {
+      declineSeason(db, id, new Date());
       return listSeasons(db, new Date());
     },
 

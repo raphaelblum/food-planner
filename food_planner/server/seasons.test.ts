@@ -20,6 +20,7 @@ import { createRecipe, listIngredients, listRecipes } from "./recipes.ts";
 import {
   clearIngredientSeason,
   clearRecipeSeason,
+  declineSeason,
   effectiveSeasons,
   listSeasons,
   setIngredientSeason,
@@ -213,7 +214,7 @@ test("dropping a season takes its assignments with it", () => {
 
 test("reads every season with its months, its switch and its declined year", () => {
   const db = emptyDb();
-  setSeasonActive(db, seasonId(db, "Spargelsaison"), true);
+  setSeasonActive(db, seasonId(db, "Spargelsaison"), true, MAY);
   decline(db, "Spargelsaison", 2025);
 
   const seasons = listSeasons(db, MAY);
@@ -235,17 +236,17 @@ test("throws the switch by hand, and switching on drops the declined year", () =
   const spargel = seasonId(db, "Spargelsaison");
   decline(db, "Spargelsaison", 2026);
 
-  setSeasonActive(db, spargel, true);
+  setSeasonActive(db, spargel, true, MAY);
   assert.equal(season(db, "Spargelsaison", MAY).active, true);
   // "Einschalten hebt das Kennzeichen auf" — next year the app asks again.
   assert.equal(season(db, "Spargelsaison", MAY).declinedYear, null);
 
-  setSeasonActive(db, spargel, false);
+  setSeasonActive(db, spargel, false, MAY);
   assert.equal(season(db, "Spargelsaison", MAY).active, false);
 });
 
 test("refuses to switch a season that isn't there", () => {
-  assert.match(refusal(() => setSeasonActive(emptyDb(), 999, true)), /unknown season/);
+  assert.match(refusal(() => setSeasonActive(emptyDb(), 999, true, MAY)), /unknown season/);
 });
 
 // ---- The assignment at the ingredient ----
@@ -363,13 +364,13 @@ test("asks to switch on a season whose month has come", () => {
   const db = emptyDb();
   assert.equal(season(db, "Spargelsaison", MAY).due, "on");
   // Already on is nothing to ask about.
-  setSeasonActive(db, seasonId(db, "Spargelsaison"), true);
+  setSeasonActive(db, seasonId(db, "Spargelsaison"), true, MAY);
   assert.equal(season(db, "Spargelsaison", MAY).due, null);
 });
 
 test("asks to switch off a season whose months are over", () => {
   const db = emptyDb();
-  setSeasonActive(db, seasonId(db, "Marillensaison"), true);
+  setSeasonActive(db, seasonId(db, "Marillensaison"), true, MAY);
   // Without this direction it would stay on until next July.
   assert.equal(season(db, "Marillensaison", OCTOBER).due, "off");
 });
@@ -412,7 +413,7 @@ test("a season without months never asks anything", () => {
   db.prepare("INSERT INTO seasons (name) VALUES (?)").run("Winterküche");
   assert.equal(season(db, "Winterküche", MAY).due, null);
 
-  setSeasonActive(db, seasonId(db, "Winterküche"), true);
+  setSeasonActive(db, seasonId(db, "Winterküche"), true, MAY);
   assert.equal(season(db, "Winterküche", OCTOBER).due, null);
 });
 
@@ -423,7 +424,7 @@ test("a recipe carries its effective set, so a list needn't ask row by row", () 
   addRecipe(db, "Spargelrisotto", ["Spargel", "Reis"]);
   addRecipe(db, "Nudeln mit Pesto", ["Nudeln", "Pesto"]);
   setIngredientSeason(db, ingredientId(db, "Spargel"), seasonId(db, "Spargelsaison"));
-  setSeasonActive(db, seasonId(db, "Spargelsaison"), true);
+  setSeasonActive(db, seasonId(db, "Spargelsaison"), true, MAY);
 
   const recipes = listRecipes(db);
   // The switch travels with the name: an inactive season is shown dimmed, and
@@ -432,4 +433,96 @@ test("a recipe carries its effective set, so a list needn't ask row by row", () 
     { id: seasonId(db, "Spargelsaison"), name: "Spargelsaison", active: true },
   ]);
   assert.deepEqual(recipes.find((recipe) => recipe.name === "Nudeln mit Pesto")!.seasons, []);
+});
+
+// ---- The three gestures of the suggestion (issue 06) ----
+
+test("switching a season off inside its period counts as declining it", () => {
+  const db = emptyDb();
+  const spargel = seasonId(db, "Spargelsaison");
+  setSeasonActive(db, spargel, true, MAY);
+
+  // Both gestures say "not this year" (SPEC "Aktivierung und Vorschlag") — to
+  // be asked again next week after switching off on purpose would be the app
+  // contradicting whoever threw the switch.
+  setSeasonActive(db, spargel, false, MAY);
+  assert.equal(season(db, "Spargelsaison", MAY).declinedYear, 2026);
+  assert.equal(season(db, "Spargelsaison", MAY).due, null);
+});
+
+test("switching off outside the period follows the suggestion instead of declining", () => {
+  const db = emptyDb();
+  const marillen = seasonId(db, "Marillensaison");
+  setSeasonActive(db, marillen, true, MAY);
+
+  // October is past the apricots: this is the "ausschalten" card being obeyed,
+  // and next July the app asks again.
+  setSeasonActive(db, marillen, false, OCTOBER);
+  assert.equal(season(db, "Marillensaison", OCTOBER).declinedYear, null);
+  assert.equal(season(db, "Marillensaison", OCTOBER).due, null);
+});
+
+test("'Heuer nicht' lets the question rest without switching the season on", () => {
+  const db = emptyDb();
+  const spargel = seasonId(db, "Spargelsaison");
+  assert.equal(season(db, "Spargelsaison", MAY).due, "on");
+
+  declineSeason(db, spargel, MAY);
+  const declined = season(db, "Spargelsaison", MAY);
+  assert.equal(declined.active, false);
+  assert.equal(declined.declinedYear, 2026);
+  assert.equal(declined.due, null);
+});
+
+test("asks again in the next season year after a decline", () => {
+  const db = emptyDb();
+  declineSeason(db, seasonId(db, "Spargelsaison"), MAY);
+
+  assert.equal(season(db, "Spargelsaison", new Date("2027-05-15T10:00:00Z")).due, "on");
+});
+
+test("declining a period across the turn of the year names the year it begins in", () => {
+  const db = emptyDb();
+  const kraut = seasonId(db, "Kraut- und Kohlsaison");
+
+  // January 2027 belongs to the season that began in September 2026, so that is
+  // the year the decline is about.
+  declineSeason(db, kraut, JANUARY);
+  assert.equal(season(db, "Kraut- und Kohlsaison", JANUARY).declinedYear, 2026);
+  assert.equal(season(db, "Kraut- und Kohlsaison", JANUARY).due, null);
+});
+
+test("switching on after a decline makes the app ask again next year", () => {
+  const db = emptyDb();
+  const spargel = seasonId(db, "Spargelsaison");
+  declineSeason(db, spargel, MAY);
+
+  setSeasonActive(db, spargel, true, MAY);
+  assert.equal(season(db, "Spargelsaison", MAY).declinedYear, null);
+});
+
+test("refuses to decline a season that is asking nothing", () => {
+  const db = emptyDb();
+  db.prepare("INSERT INTO seasons (name) VALUES (?)").run("Winterküche");
+
+  // A season without months is a pure hand switch, so there is no question to
+  // silence and no season year to silence it for.
+  assert.match(
+    refusal(() => declineSeason(db, seasonId(db, "Winterküche"), MAY)),
+    /not asking to be switched on/,
+  );
+  // Nor is a season whose month has not come, or one that is already on.
+  assert.match(
+    refusal(() => declineSeason(db, seasonId(db, "Marillensaison"), MAY)),
+    /not asking to be switched on/,
+  );
+  setSeasonActive(db, seasonId(db, "Spargelsaison"), true, MAY);
+  assert.match(
+    refusal(() => declineSeason(db, seasonId(db, "Spargelsaison"), MAY)),
+    /not asking to be switched on/,
+  );
+});
+
+test("refuses to decline a season that isn't there", () => {
+  assert.match(refusal(() => declineSeason(emptyDb(), 999, MAY)), /unknown season/);
 });

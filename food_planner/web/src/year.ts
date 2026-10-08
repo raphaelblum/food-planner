@@ -10,6 +10,40 @@ export const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 export const MONTH_INITIALS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 
 /**
+ * The months as the app says them — Austrian German, so Jänner rather than
+ * Januar, like the "de-AT" the plan's dates are formatted with.
+ */
+export const MONTH_NAMES = [
+  "Jänner",
+  "Februar",
+  "März",
+  "April",
+  "Mai",
+  "Juni",
+  "Juli",
+  "August",
+  "September",
+  "Oktober",
+  "November",
+  "Dezember",
+];
+
+/** One month by name, 1 to 12. */
+export function monthName(month: number): string {
+  return MONTH_NAMES[month - 1] ?? String(month);
+}
+
+/**
+ * A period as the suggestion card names it, "April–Juni". A period across the
+ * turn of the year is named in the order it runs, September–Februar, and a
+ * season without months has no period to name.
+ */
+export function periodLabel(from: number | null, to: number | null): string | null {
+  if (from === null || to === null) return null;
+  return from === to ? monthName(from) : `${monthName(from)}–${monthName(to)}`;
+}
+
+/**
  * Whether the month lies inside the period. `from > to` is a period across the
  * turn of the year (Kraut, September to February), which then runs out of the
  * year rather than through it — the same rule the server counts what is due by
