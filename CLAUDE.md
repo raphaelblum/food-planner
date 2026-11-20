@@ -11,7 +11,7 @@
 The add-on version is `version:` in `food_planner/config.yaml` (Home Assistant reads it; `package.json`'s version is unused). The user always pushes by hand.
 
 - **Bump once per push.** When committing a change, check `git status -sb` / `git log origin/main..main`: if `main` has nothing unpushed (it equals `origin/main`), this is the first change since the last push — bump the version too. If there are already unpushed commits, the bump is already among them; don't bump again.
-- Bump the minor version (`0.6.0` → `0.7.0`) when new features are among the unpushed work, the patch version (`0.6.0` → `0.6.1`) for small tweaks and fixes. If a later unpushed change turns a patch bump into a feature release, raise the pending bump instead of adding a second one.
+- Bump the minor version (`0.6.0` → `0.7.0`) when new features are among the unpushed work, the patch version (`0.6.0` → `0.6.1`) for small tweaks and fixes. If a later unpushed change turns a patch bump into a feature release, raise the pending bump instead of adding a second one: drop the unpushed bump commit (`git rebase --onto <bump>^ <bump>`, it is not pushed yet) and commit the raised bump at the end, its message naming everything the version brings.
 - The bump is its own commit after the change: `bump: version X.Y.Z — <what this version brings>`.
 - Never push.
 
