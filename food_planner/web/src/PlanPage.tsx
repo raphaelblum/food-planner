@@ -3,19 +3,21 @@
 // there) and stays in the browser until it is applied; from then on the area
 // shows what is being cooked, until the next plan takes over — not until
 // Monday (issue 09).
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HistoryPage } from "./HistoryPage.tsx";
 import {
   activeCategory,
   api,
   appliedFrom,
   draftHint,
+  isCookidooLink,
   message,
   totalCategory,
   type Applied,
   type DishInput,
   type Draft,
   type DraftSlot,
+  type ImportedRecipe,
   type Ingredient,
   type PlanDish,
   type Recipe,
@@ -27,7 +29,7 @@ import {
   type WeekPlan,
 } from "./api.ts";
 import { recipeUrl } from "./link.ts";
-import { IngredientRow, type Row } from "./RecipeEditor.tsx";
+import { IngredientRow, importedRows, type Row } from "./RecipeEditor.tsx";
 import { SeasonBadges } from "./SeasonBadges.tsx";
 
 /** What a filter chip rotates through; null is "egal". */
@@ -82,12 +84,24 @@ export function PlanPage(props: {
   onApplied: (applied: Applied) => void;
   /** For the line items of a one-off dish, which are typed like a recipe's. */
   units: Unit[];
+  /** A Cookidoo import for a one-off dish may add units. */
+  onUnits: (units: Unit[]) => void;
   ingredients: Ingredient[];
   /** A one-off dish was added or removed: the plan and the list both moved. */
   onPlanChanged: (changed: Applied) => void;
 }) {
-  const { settings, recipes, draft, onDraft, plan, onApplied, units, ingredients, onPlanChanged } =
-    props;
+  const {
+    settings,
+    recipes,
+    draft,
+    onDraft,
+    plan,
+    onApplied,
+    units,
+    onUnits,
+    ingredients,
+    onPlanChanged,
+  } = props;
   const [filters, setFilters] = useState<SlotFilter[]>(() =>
     Array.from({ length: storedCount() }, () => NO_FILTER),
   );
@@ -250,6 +264,7 @@ export function PlanPage(props: {
         {addingDish && (
           <DishSheet
             units={units}
+            onUnits={onUnits}
             ingredients={ingredients}
             onClose={() => setAddingDish(false)}
             onAdded={(changed) => {
@@ -451,11 +466,12 @@ function Card(props: { type: RecipeType; recipe: Recipe; settings: Settings }) {
 }
 
 /**
- * The way to the original recipe, on the draft card and the plan card alike.
- * No button without a link: its absence is the hint that one is missing, and
- * a dead control on every second card is worse.
+ * The way to the original recipe, on the draft card, the plan card and a
+ * one-off dish from Cookidoo alike. No button without a link: its absence is
+ * the hint that one is missing, and a dead control on every second card is
+ * worse.
  */
-function OpenRecipe(props: { recipe: Recipe }) {
+function OpenRecipe(props: { recipe: { name: string; link: string | null } }) {
   const { recipe } = props;
   const url = recipeUrl(recipe.link);
   if (!url) return null;
@@ -473,26 +489,36 @@ function OpenRecipe(props: { recipe: Recipe }) {
   );
 }
 
+/** Up to this many line items a dish card names them; past it, it counts them. */
+const DISH_ITEMS_SHOWN = 4;
+
 /**
- * A one-off dish of the plan: its name and what was bought for it. No times
- * and no link — there is no recipe behind it — but a way off the plan again,
- * which also takes its line items off the list.
+ * A one-off dish of the plan: its name and what was bought for it. No times —
+ * there is no recipe behind it — but a way off the plan again, which also
+ * takes its line items off the list, and the way to Cookidoo when it came from
+ * there.
  */
 function DishCard(props: { dish: PlanDish; removing: boolean; onRemove: () => void }) {
   const { dish, removing, onRemove } = props;
+  const count = dish.ingredients.length;
   return (
     <div className="draft-card">
       <div className="draft-top">
         <div>
           <b>{dish.name}</b>
-          {dish.ingredients.length > 0 && (
+          {/* Weißwurst's two lines read well on the card; the fourteen of a
+              Cookidoo dish would bury it, and they are on the list anyway. */}
+          {count > 0 && (
             <div className="dish-items">
-              {dish.ingredients.map((i) => `${i.amount} ${i.unit} ${i.name}`).join(" · ")}
+              {count <= DISH_ITEMS_SHOWN
+                ? dish.ingredients.map((i) => `${i.amount} ${i.unit} ${i.name}`).join(" · ")
+                : `${count} Zutaten`}
             </div>
           )}
         </div>
 
         <div className="draft-actions">
+          <OpenRecipe recipe={dish} />
           <button
             className="icon-button"
             onClick={onRemove}
@@ -508,37 +534,103 @@ function DishCard(props: { dish: PlanDish; removing: boolean; onRemove: () => vo
   );
 }
 
+/** An untouched row is the one the form starts with, not a half line. */
+function isBlank(row: Row): boolean {
+  return !row.name.trim() && !row.amount.trim();
+}
+
+type DishImport =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "done"; found: ImportedRecipe; pending: boolean }
+  | { status: "failed"; message: string };
+
+/** Idle time after the last keystroke before a pasted link is fetched. */
+const IMPORT_DELAY = 700;
+
 /**
  * The form for a one-off dish: a name and the line items, typed like a
  * recipe's so the list can file them by category and count them with the
  * recipes' lines. `Stück` comes first because that is what a ready meal is
  * bought in — 4 Weißwürste, 2 Brezen.
+ *
+ * Or a Cookidoo link, which fills both in, as in the recipe editor: a dish to
+ * cook once without taking it into the recipes and the rotation. The link
+ * stays on the dish, so the plan card opens it like a recipe's.
  */
 function DishSheet(props: {
   units: Unit[];
+  /** A Cookidoo import may bring units of its own. */
+  onUnits: (units: Unit[]) => void;
   ingredients: Ingredient[];
   onClose: () => void;
   onAdded: (changed: Applied) => void;
 }) {
-  const { units, ingredients, onClose, onAdded } = props;
+  const { units, onUnits, ingredients, onClose, onAdded } = props;
   const defaultUnit = (units.find((u) => u.name === "Stück") ?? units[0])?.id ?? 1;
   const emptyRow = (): Row => ({ name: "", amount: "", unitId: defaultUnit });
   const [name, setName] = useState("");
+  const [link, setLink] = useState("");
   const [rows, setRows] = useState<Row[]>(() => [emptyRow()]);
+  const [cookidoo, setCookidoo] = useState<DishImport>({ status: "idle" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Fetching only makes sense once per link.
+  const fetched = useRef("");
+  // The import lands after a delay, when the closure over rows is stale.
+  const rowsNow = useRef(rows);
+  useEffect(() => {
+    rowsNow.current = rows;
+  }, [rows]);
+
+  /**
+   * Fills the name if it is empty and the rows if nothing was typed into them.
+   * Rows already typed are only replaced on a click — the note offers it.
+   */
+  const runImport = async (url: string): Promise<void> => {
+    fetched.current = url;
+    setCookidoo({ status: "loading" });
+    try {
+      const { recipe: found, units: fresh } = await api.importCookidoo(url);
+      onUnits(fresh);
+      setName((current) => current.trim() || found.name);
+      const typed = rowsNow.current.some((row) => !isBlank(row));
+      if (!typed && found.ingredients.length > 0) setRows(importedRows(found));
+      setCookidoo({ status: "done", found, pending: typed && found.ingredients.length > 0 });
+    } catch (err) {
+      setCookidoo({ status: "failed", message: message(err) });
+    }
+  };
+
+  // A pasted Cookidoo link fetches itself, a moment after typing stops.
+  useEffect(() => {
+    const url = link.trim();
+    if (!isCookidooLink(url) || url === fetched.current) return;
+    const timer = setTimeout(() => void runImport(url), IMPORT_DELAY);
+    return () => clearTimeout(timer);
+  }, [link]);
 
   const submit = async () => {
     if (!name.trim()) {
       setError("Ein Name fehlt.");
       return;
     }
+    const filled = rows.filter((r) => !isBlank(r));
+    // Cookidoo leaves some amounts out ("Salz nach Geschmack"). The list needs
+    // one, so the line is named rather than refused as "unvollständig".
+    const unmeasured = filled.find((r) => r.name.trim() && !(Number(r.amount) > 0));
+    if (unmeasured) {
+      setError(`Bei „${unmeasured.name.trim()}“ fehlt die Menge — ergänzen oder die Zeile entfernen.`);
+      return;
+    }
     const input: DishInput = {
       name: name.trim(),
-      // An untouched row is the one the form starts with, not a half line.
-      ingredients: rows
-        .filter((r) => r.name.trim() || r.amount.trim())
-        .map((r) => ({ name: r.name.trim(), amount: Number(r.amount) || 0, unitId: r.unitId })),
+      link: link.trim() || null,
+      ingredients: filled.map((r) => ({
+        name: r.name.trim(),
+        amount: Number(r.amount) || 0,
+        unitId: r.unitId,
+      })),
     };
     setBusy(true);
     setError(null);
@@ -564,6 +656,47 @@ function DishSheet(props: {
             autoFocus
           />
         </label>
+
+        <div className="field">
+          <span>Cookidoo-Link (optional)</span>
+          <div className="link-row">
+            <input
+              value={link}
+              placeholder="https://cookidoo.at/recipes/recipe/de-AT/…"
+              inputMode="url"
+              onChange={(e) => setLink(e.target.value)}
+            />
+            <button
+              className="fetch"
+              disabled={!isCookidooLink(link) || cookidoo.status === "loading"}
+              onClick={() => void runImport(link.trim())}
+            >
+              {cookidoo.status === "loading" ? "…" : cookidoo.status === "done" ? "Neu holen" : "Holen"}
+            </button>
+          </div>
+          {cookidoo.status === "loading" && <div className="note">Zutaten werden geholt …</div>}
+          {cookidoo.status === "failed" && (
+            <div className="banner">Import fehlgeschlagen: {cookidoo.message}</div>
+          )}
+          {cookidoo.status === "done" && (
+            <div className="note">
+              <span>
+                Aus Cookidoo: {cookidoo.found.ingredients.length} Zutaten
+                {cookidoo.pending ? " gefunden." : " übernommen."}
+              </span>
+              {cookidoo.pending && (
+                <button
+                  onClick={() => {
+                    setRows(importedRows(cookidoo.found));
+                    setCookidoo({ ...cookidoo, pending: false });
+                  }}
+                >
+                  Zutaten ersetzen
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         <div className="field">
           <span>Einkaufen (optional)</span>

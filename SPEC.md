@@ -158,6 +158,12 @@ dazu, das kein Rezept ist, z. B. ein Fertiggericht oder Weißwurst. Es hat einen
 Namen und optional Zutatenzeilen (Menge · Einheit · Zutat, wie im Rezept,
 Einheit vorbelegt mit `Stück`).
 
+- **Aus einem Cookidoo-Link:** Ein eingefügter Link füllt Name und
+  Zutatenzeilen wie im Rezept-Editor — für ein Gericht, das man einmal kochen
+  will, ohne es in die Rezepte und die Rotation zu nehmen. Der Link bleibt am
+  Gericht: Die Plan-Karte öffnet ihn mit `↗` wie bei einem Rezept, auch in der
+  Historie. Zeilen ohne Menge („nach Geschmack“) müssen ergänzt oder entfernt
+  werden, weil die Liste eine Menge braucht.
 - Die Zutaten kommen sofort auf die Einkaufsliste des Plans. Sie werden mit den
   Zeilen der Rezepte zusammengezählt und nach Kategorie einsortiert.
 - Ein eigenes Gericht ist **kein Rezept**: Es steht nicht in der Rezeptliste,

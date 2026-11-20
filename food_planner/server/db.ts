@@ -69,6 +69,23 @@ export function openDb(path = dbPath): DatabaseSync {
   return db;
 }
 
+/** Brings a database written by an earlier version up to the schema. */
+function migrate(db: DatabaseSync): void {
+  migrateStandingManualLines(db);
+  migrateDishLink(db);
+}
+
+/**
+ * Adds plan_dishes.link: `CREATE TABLE IF NOT EXISTS` leaves a table that is
+ * already there alone, so a column added later has to be added here.
+ */
+function migrateDishLink(db: DatabaseSync): void {
+  const found = db
+    .prepare("SELECT 1 FROM pragma_table_info('plan_dishes') WHERE name = 'link'")
+    .get();
+  if (!found) db.exec("ALTER TABLE plan_dishes ADD COLUMN link TEXT");
+}
+
 /**
  * Rebuilds a shopping_items where plan_id is still NOT NULL — the shape before
  * issue 11 made manual lines standing. The manual lines of the current plan
@@ -77,7 +94,7 @@ export function openDb(path = dbPath): DatabaseSync {
  * foreign keys off because dropping the old table would otherwise cascade into
  * shopping_item_sources.
  */
-function migrate(db: DatabaseSync): void {
+function migrateStandingManualLines(db: DatabaseSync): void {
   // NOTNULL is an SQLite keyword, so the pragma column needs its quotes and
   // the alias a name of its own.
   const planId = db

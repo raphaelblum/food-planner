@@ -11,6 +11,8 @@ import { addDishLines, currentPlanId, removeDishLines } from "./shopping.ts";
 
 export interface DishInput {
   name: string;
+  /** The Cookidoo page it was filled from, so the plan card can open it. */
+  link?: string | null;
   ingredients: IngredientInput[];
 }
 
@@ -18,6 +20,7 @@ export interface DishInput {
 export interface PlanDish {
   id: number;
   name: string;
+  link: string | null;
   ingredients: { ingredientId: number; name: string; amount: number; unit: string }[];
 }
 
@@ -42,9 +45,12 @@ export function addDish(db: DatabaseSync, input: DishInput): void {
     const { next } = db
       .prepare("SELECT COALESCE(MAX(position), -1) + 1 AS next FROM plan_dishes WHERE plan_id = ?")
       .get(planId) as { next: number };
+    // Stored as typed, like a recipe's link: the web side's `recipeUrl` makes
+    // an address of it or nothing.
+    const link = input.link?.trim() || null;
     const res = db
-      .prepare("INSERT INTO plan_dishes (plan_id, name, position) VALUES (?, ?, ?)")
-      .run(planId, name, next);
+      .prepare("INSERT INTO plan_dishes (plan_id, name, link, position) VALUES (?, ?, ?, ?)")
+      .run(planId, name, link, next);
     const dishId = Number(res.lastInsertRowid);
 
     const insert = db.prepare(
@@ -82,8 +88,8 @@ export function removeDish(db: DatabaseSync, id: number): void {
 /** The one-off dishes of a plan, in the order they were added. */
 export function listDishes(db: DatabaseSync, planId: number): PlanDish[] {
   const dishes = db
-    .prepare("SELECT id, name FROM plan_dishes WHERE plan_id = ? ORDER BY position, id")
-    .all(planId) as unknown as { id: number; name: string }[];
+    .prepare("SELECT id, name, link FROM plan_dishes WHERE plan_id = ? ORDER BY position, id")
+    .all(planId) as unknown as { id: number; name: string; link: string | null }[];
   const rows = db
     .prepare(
       `SELECT di.dish_id AS dishId, di.ingredient_id AS ingredientId, i.name,

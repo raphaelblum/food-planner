@@ -34,7 +34,8 @@ function toRows(recipe: Recipe | null): Row[] {
   }));
 }
 
-function importedRows(found: ImportedRecipe): Row[] {
+/** The rows a Cookidoo import brings; a missing amount stays empty to be typed. */
+export function importedRows(found: ImportedRecipe): Row[] {
   return found.ingredients.map((ingredient) => ({
     name: ingredient.name,
     amount: ingredient.amount === null ? "" : String(ingredient.amount),

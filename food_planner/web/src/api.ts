@@ -171,18 +171,21 @@ export interface WeekPlan {
 export interface PlanDish {
   id: number;
   name: string;
+  /** Set when it came from a pasted Cookidoo link. */
+  link: string | null;
   ingredients: { ingredientId: number; name: string; amount: number; unit: string }[];
 }
 
 export interface DishInput {
   name: string;
+  link?: string | null;
   ingredients: { name: string; amount: number; unitId: number }[];
 }
 
 /** A plan before the current one, as the history shows it. */
 export interface HistoryEntry {
   appliedAt: string;
-  /** slotType and link are null for a one-off dish. */
+  /** slotType is null for a one-off dish; its link is set when it came from Cookidoo. */
   items: { slotType: RecipeType | null; name: string; link: string | null }[];
 }
 

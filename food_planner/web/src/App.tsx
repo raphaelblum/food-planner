@@ -125,6 +125,7 @@ export function App() {
           setArea("shopping");
         }}
         units={units}
+        onUnits={setUnits}
         ingredients={ingredients}
         // A one-off dish stays in the plan area; its line items may have
         // brought new ingredients, which the autocomplete should know next time.

@@ -168,6 +168,9 @@ CREATE TABLE IF NOT EXISTS plan_dishes (
   id       INTEGER PRIMARY KEY,
   plan_id  INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
   name     TEXT NOT NULL,
+  -- Where it is cooked from, when it came from a pasted Cookidoo link. Added
+  -- after the table, so `migrate` adds it to databases that predate it.
+  link     TEXT,
   position INTEGER NOT NULL DEFAULT 0
 );
 

@@ -35,7 +35,7 @@ export interface WeekPlan {
 
 /**
  * A plan as the history shows it: its name, and the dishes with their links.
- * A one-off dish has neither a slot type nor a link.
+ * A one-off dish has no slot type, and a link only when it came from Cookidoo.
  */
 export interface HistoryEntry {
   appliedAt: string;
@@ -158,7 +158,7 @@ export function planHistory(db: DatabaseSync): HistoryEntry[] {
            JOIN recipes r    ON r.id = i.recipe_id
          -- The one-off dishes after the drawn ones, as the plan view shows them.
          UNION ALL
-         SELECT p.id, p.created_at, d.name, NULL, NULL, 1, d.position, d.id
+         SELECT p.id, p.created_at, d.name, d.link, NULL, 1, d.position, d.id
            FROM earlier p
            JOIN plan_dishes d ON d.plan_id = p.id
        )

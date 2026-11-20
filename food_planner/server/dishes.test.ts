@@ -4,7 +4,10 @@
 // back exactly its share of the list.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import type { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { openDb } from "./db.ts";
 import { addDish, removeDish } from "./dishes.ts";
 import { HttpError } from "./http.ts";
@@ -167,6 +170,50 @@ test("lässt Häkchen auf einer Zeile stehen, zu der das Gericht dazukommt", () 
   addDish(db, weisswurst(db));
 
   assert.equal(line(db, "Breze")!.checked, true);
+});
+
+test("merkt sich den Cookidoo-Link, aus dem das Gericht kam", () => {
+  const db = openDb(":memory:");
+  planWithRecipe(db);
+  addDish(db, { ...weisswurst(db), link: "  https://cookidoo.at/recipes/recipe/de-AT/r1  " });
+  addDish(db, { ...weisswurst(db), name: "Pizza", link: "" });
+
+  assert.deepEqual(
+    currentPlan(db)!.dishes.map((dish) => [dish.name, dish.link]),
+    [
+      ["Weißwurst", "https://cookidoo.at/recipes/recipe/de-AT/r1"],
+      ["Pizza", null],
+    ],
+  );
+
+  // Kochen tut man daraus auch nach der Ablöse noch — die Historie trägt ihn.
+  applyPlan(db, [{ recipeId: listRecipes(db)[0]!.id, slotType: "main" }], NEXT_WEEK);
+  assert.equal(planHistory(db)[0]!.items[1]!.link, "https://cookidoo.at/recipes/recipe/de-AT/r1");
+});
+
+test("die Migration gibt einem alten plan_dishes die Link-Spalte", () => {
+  const dir = mkdtempSync(join(tmpdir(), "food-planner-"));
+  const path = join(dir, "before-dish-link.db");
+  try {
+    const before = new DatabaseSync(path, { enableForeignKeyConstraints: false });
+    before.exec(`
+      CREATE TABLE plan_dishes (
+        id       INTEGER PRIMARY KEY,
+        plan_id  INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        name     TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
+      );
+    `);
+    before.close();
+
+    const after = openDb(path);
+    planWithRecipe(after);
+    addDish(after, { ...weisswurst(after), link: "https://cookidoo.at/r/2" });
+    assert.equal(currentPlan(after)!.dishes[0]!.link, "https://cookidoo.at/r/2");
+    after.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("geht mit dem ersetzten Plan und bleibt in der Historie des abgelösten", () => {

@@ -221,7 +221,12 @@ export function apiRouter(db: DatabaseSync): Router {
     // and its line items on the other.
     "POST /api/plan/dishes": async (req) => {
       const input = await readJson<DishInput>(req);
-      addDish(db, { name: input.name ?? "", ingredients: readDishIngredients(input.ingredients) });
+      addDish(db, {
+        name: input.name ?? "",
+        // Only a string is a link; anything else is a dish without one.
+        link: typeof input.link === "string" ? input.link : null,
+        ingredients: readDishIngredients(input.ingredients),
+      });
       return { plan: currentPlan(db), shopping: shoppingList(db) };
     },
 
