@@ -433,7 +433,6 @@ function Dish(props: { recipe: Recipe; settings: Settings; type?: RecipeType }) 
  */
 function Card(props: { type: RecipeType; recipe: Recipe; settings: Settings }) {
   const { type, recipe, settings } = props;
-  const url = recipeUrl(recipe.link);
   return (
     <div className="draft-card">
       <div className="draft-top">
@@ -441,24 +440,36 @@ function Card(props: { type: RecipeType; recipe: Recipe; settings: Settings }) {
           <Dish type={type} recipe={recipe} settings={settings} />
         </div>
 
-        {/* No button without a link: its absence is the hint that one is
-            missing, and a dead control on every second card is worse. */}
-        {url && (
+        {recipeUrl(recipe.link) && (
           <div className="draft-actions">
-            <a
-              className="icon-button"
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Rezept öffnen: ${recipe.name}`}
-              title="Rezept öffnen"
-            >
-              ↗
-            </a>
+            <OpenRecipe recipe={recipe} />
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The way to the original recipe, on the draft card and the plan card alike.
+ * No button without a link: its absence is the hint that one is missing, and
+ * a dead control on every second card is worse.
+ */
+function OpenRecipe(props: { recipe: Recipe }) {
+  const { recipe } = props;
+  const url = recipeUrl(recipe.link);
+  if (!url) return null;
+  return (
+    <a
+      className="icon-button"
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Rezept öffnen: ${recipe.name}`}
+      title="Rezept öffnen"
+    >
+      ↗
+    </a>
   );
 }
 
@@ -615,6 +626,8 @@ function DraftCard(props: {
         </div>
 
         <div className="draft-actions">
+          {/* A look at the recipe helps decide whether to keep it. */}
+          <OpenRecipe recipe={slot.recipe} />
           <button
             className="icon-button"
             onClick={onReroll}

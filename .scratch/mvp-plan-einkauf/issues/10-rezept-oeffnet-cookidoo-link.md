@@ -53,3 +53,10 @@ Geprüft am laufenden Server über alle vier Fälle: voller `https`-Link,
 Link ohne Schema (wird ergänzt), Rezept ohne Link und Notiz im Link-Feld
 („steht im Kochbuch" → kein Knopf). Die Entwurfs-Karte hat weiter nur ihre
 zwei Handles.
+
+**20.11.2026 — Entscheidung 4 aufgehoben.** Auch der Entwurf bekommt den
+`↗`-Knopf, vor 🎲 und ☰: ob man ein Gericht behält, entscheidet sich oft erst
+mit einem Blick ins Rezept. Der Knopf ist jetzt eine Komponente (`OpenRecipe`
+in `web/src/PlanPage.tsx`) für Entwurfs- und Plan-Karte; ohne Link bleibt er
+weiter weg. Am laufenden Server geprüft, auch bei 375 px mit drei Knöpfen und
+langem Namen.
