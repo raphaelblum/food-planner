@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AppShell, type Area } from "./AppShell.tsx";
+import { NeverBuyPage } from "./NeverBuyPage.tsx";
 import { PlanPage } from "./PlanPage.tsx";
 import { RecipeEditor } from "./RecipeEditor.tsx";
 import { RecipesPage } from "./RecipesPage.tsx";
@@ -35,6 +36,7 @@ export function App() {
   // undefined = closed, null = new recipe, Recipe = editing
   const [editing, setEditing] = useState<Recipe | null | undefined>(undefined);
   const [managingUnits, setManagingUnits] = useState(false);
+  const [managingNeverBuy, setManagingNeverBuy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
 
@@ -133,7 +135,12 @@ export function App() {
         }}
       />
     ) : area === "shopping" ? (
-      <ShoppingPage list={shopping} onList={setShopping} categories={categories} />
+      <ShoppingPage
+        list={shopping}
+        onList={setShopping}
+        categories={categories}
+        onNeverBuy={() => setManagingNeverBuy(true)}
+      />
     ) : area === "season" ? (
       <SeasonsPage
         seasons={seasons}
@@ -196,6 +203,18 @@ export function App() {
         onClose={async () => {
           setManagingUnits(false);
           await refresh();
+        }}
+      />
+    ) : managingNeverBuy ? (
+      <NeverBuyPage
+        ingredients={ingredients}
+        onIngredients={setIngredients}
+        // An ingredient bought again brings its lines back, so the list
+        // underneath is read again.
+        onClose={async () => {
+          setManagingNeverBuy(false);
+          const fresh = await api.shopping();
+          if (fresh) setShopping(fresh);
         }}
       />
     ) : undefined;

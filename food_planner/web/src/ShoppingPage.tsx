@@ -62,8 +62,10 @@ export function ShoppingPage(props: {
   onList: (list: ShoppingList) => void;
   /** The way through the store — the categories a line can be filed into. */
   categories: string[];
+  /** Opens the ingredients that never go on the list. */
+  onNeverBuy: () => void;
 }) {
-  const { list, onList, categories } = props;
+  const { list, onList, categories, onNeverBuy } = props;
   // The row whose ⋯ menu is open. One at a time: it covers the list.
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [text, setText] = useState("");
@@ -118,6 +120,11 @@ export function ShoppingPage(props: {
           Für diese Woche steht noch kein Plan. Übernimm zuerst einen Plan — daraus entsteht die
           Einkaufsliste.
         </div>
+        {/* Reachable before the first list too: Wasser can be ruled out
+            before it ever turns up. */}
+        <button className="bar-link history-link" onClick={onNeverBuy}>
+          Nie einkaufen ›
+        </button>
       </div>
     );
   }
@@ -210,8 +217,22 @@ export function ShoppingPage(props: {
             setMenu(null);
             void write(() => api.setCategory(menu.line.ingredientId!, category));
           }}
+          onNeverBuy={() => {
+            setMenu(null);
+            void write(async () => {
+              await api.setNeverBuy(menu.line.ingredientId!, true);
+              // The list is there — the line was just on it.
+              return (await api.shopping())!;
+            });
+          }}
         />
       )}
+
+      {/* At the very end, out of the way of the shopping: it is looked at
+          rarely, and the ⋯ menu of a line is the quick way in. */}
+      <button className="bar-link history-link" onClick={onNeverBuy}>
+        Nie einkaufen ›
+      </button>
     </div>
   );
 }
@@ -271,8 +292,9 @@ function LineMenu(props: {
   onStrike: () => void;
   onRemove: () => void;
   onCategory: (category: string) => void;
+  onNeverBuy: () => void;
 }) {
-  const { open, categories, onClose, onStrike, onRemove, onCategory } = props;
+  const { open, categories, onClose, onStrike, onRemove, onCategory, onNeverBuy } = props;
   const { line, category } = open;
   return (
     <div className="sheet-back" onClick={onClose}>
@@ -288,6 +310,15 @@ function LineMenu(props: {
         <button className="sheet-item" onClick={onStrike}>
           {line.struck ? "Doch kaufen" : "Haben wir noch daheim"}
         </button>
+
+        {/* "Haben wir daheim" for good: this week and every week after, in
+            every recipe. Taken back on the "Nie einkaufen" page at the end of
+            the list. A free-text entry is always wanted, so it has none. */}
+        {!isManual(line) && (
+          <button className="sheet-item" onClick={onNeverBuy}>
+            Nie einkaufen
+          </button>
+        )}
 
         {/* The wrong shelf is noticed here, in front of it, so it is corrected
             here: one tap and the line stands under the right heading — this

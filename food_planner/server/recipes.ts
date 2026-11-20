@@ -12,6 +12,8 @@ export interface Ingredient {
   usage: number;
   /** null when it is to be had all year. */
   seasonId: number | null;
+  /** Never goes on the shopping list (Wasser, Koriander). */
+  neverBuy: boolean;
 }
 
 export interface IngredientInput {
@@ -116,16 +118,18 @@ export function getRecipe(db: DatabaseSync, id: number): Recipe | undefined {
  * "Zugeordnet wird von der Zutat aus"), and that table is this list.
  */
 export function listIngredients(db: DatabaseSync): Ingredient[] {
-  return db
+  const rows = db
     .prepare(
       `SELECT i.id, i.name, i.category, COUNT(ri.id) AS usage,
-              (SELECT season_id FROM ingredient_seasons WHERE ingredient_id = i.id) AS seasonId
+              (SELECT season_id FROM ingredient_seasons WHERE ingredient_id = i.id) AS seasonId,
+              EXISTS (SELECT 1 FROM ingredient_never_buy WHERE ingredient_id = i.id) AS neverBuy
          FROM ingredients i
          LEFT JOIN recipe_ingredients ri ON ri.ingredient_id = i.id
         GROUP BY i.id
         ORDER BY usage DESC, i.name`,
     )
-    .all() as unknown as Ingredient[];
+    .all() as unknown as (Omit<Ingredient, "neverBuy"> & { neverBuy: number })[];
+  return rows.map((row) => ({ ...row, neverBuy: row.neverBuy === 1 }));
 }
 
 // ---- Validating ----

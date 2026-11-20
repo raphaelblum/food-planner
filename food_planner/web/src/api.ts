@@ -15,6 +15,8 @@ export interface Ingredient {
   usage: number;
   /** The season it carries, null when it is to be had all year. */
   seasonId: number | null;
+  /** Never goes on the shopping list (Wasser, Koriander); the recipes keep it. */
+  neverBuy: boolean;
 }
 
 /** A season as it stands at a recipe — dimmed where it is not active. */
@@ -278,6 +280,14 @@ export const api = {
     request<Ingredient[]>(`api/ingredients/${id}/season`, {
       method: "PUT",
       body: JSON.stringify({ seasonId }),
+    }),
+  /**
+   * Never bought, or bought again. The mark lives on the ingredient, so the
+   * answer is the ingredient list; the shopping list hides it when it is read.
+   */
+  setNeverBuy: (id: number, never: boolean) =>
+    request<Ingredient[]>(`api/ingredients/${id}/never-buy`, {
+      method: never ? "PUT" : "DELETE",
     }),
   /** The "keine" of the dropdown: to be had all year again. */
   clearIngredientSeason: (id: number) =>

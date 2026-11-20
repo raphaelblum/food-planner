@@ -25,6 +25,15 @@ CREATE TABLE IF NOT EXISTS ingredients (
   category TEXT NOT NULL DEFAULT 'Sonstiges'
 );
 
+-- Ingredients that never go on the shopping list: always at home (Wasser) or
+-- never eaten (Koriander). They stay in the recipes; only the list leaves them
+-- out, and it does so when it is read, so taking one back brings its lines
+-- back with their ticks. A table of its own rather than a column, like
+-- ingredient_seasons — an existing database gets it without a migration.
+CREATE TABLE IF NOT EXISTS ingredient_never_buy (
+  ingredient_id INTEGER PRIMARY KEY REFERENCES ingredients(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS recipes (
   id         INTEGER PRIMARY KEY,
   name       TEXT NOT NULL UNIQUE,

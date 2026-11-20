@@ -13,6 +13,7 @@ import {
   addManualLine,
   removeManualLine,
   setLineState,
+  setNeverBuy,
   shoppingList,
   type LineState,
 } from "./shopping.ts";
@@ -139,6 +140,20 @@ export function apiRouter(db: DatabaseSync): Router {
 
     "DELETE /api/ingredients/:id/season": (_req, { id }) => {
       clearIngredientSeason(db, id);
+      return listIngredients(db);
+    },
+
+    // Never bought (Wasser, Koriander). Set from the ⋯ menu of the shopping
+    // list and from the list of everything never bought; the answer is the
+    // ingredient list, which is where the mark lives — the shopping list is
+    // read again by whoever is looking at it.
+    "PUT /api/ingredients/:id/never-buy": (_req, { id }) => {
+      setNeverBuy(db, id, true);
+      return listIngredients(db);
+    },
+
+    "DELETE /api/ingredients/:id/never-buy": (_req, { id }) => {
+      setNeverBuy(db, id, false);
       return listIngredients(db);
     },
 

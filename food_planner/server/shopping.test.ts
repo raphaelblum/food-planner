@@ -14,11 +14,12 @@ import { CATEGORIES_KEY } from "./categories.ts";
 import { openDb } from "./db.ts";
 import { HttpError } from "./http.ts";
 import { applyPlan, type PlanEntry } from "./plan.ts";
-import { createRecipe, type RecipeType } from "./recipes.ts";
+import { createRecipe, listIngredients, listRecipes, type RecipeType } from "./recipes.ts";
 import {
   addManualLine,
   removeManualLine,
   setLineState,
+  setNeverBuy,
   shoppingList,
   type ShoppingLine,
 } from "./shopping.ts";
@@ -351,6 +352,83 @@ test("lässt Abhaken und Streichen unabhängig voneinander", () => {
 
   setLineState(db, id, { checked: false });
   assert.equal(only(db).struck, true);
+});
+
+// ---- Nie einkaufen ----
+
+function ingredientId(db: DatabaseSync, name: string): number {
+  return (db.prepare("SELECT id FROM ingredients WHERE name = ?").get(name) as { id: number }).id;
+}
+
+test("lässt eine Zutat, die nie eingekauft wird, von der Liste weg", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"], ["Wasser", 500, "ml"]);
+
+  setNeverBuy(db, ingredientId(db, "Wasser"), true);
+
+  assert.deepEqual(lines(db).map(shown), ["1× 200 g Tomaten"]);
+});
+
+test("das Rezept behält die Zutat, die nie eingekauft wird", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"], ["Wasser", 500, "ml"]);
+
+  setNeverBuy(db, ingredientId(db, "Wasser"), true);
+
+  const [chili] = listRecipes(db);
+  assert.deepEqual(chili!.ingredients.map((i) => i.name).toSorted(), ["Tomaten", "Wasser"]);
+});
+
+test("gilt auch für jeden Plan, der danach übernommen wird", () => {
+  const db = emptyDb();
+  const curry = addRecipe(db, "Curry", [["Koriander", 1, "Bund"], ["Reis", 250, "g"]]);
+  setNeverBuy(db, ingredientId(db, "Koriander"), true);
+
+  applyPlan(db, [entry(curry)], NOW);
+
+  assert.deepEqual(lines(db).map((line) => line.name), ["Reis"]);
+});
+
+test("zurückgenommen steht die Zeile wieder da, mit ihrem Häkchen", () => {
+  const db = emptyDb();
+  listWith(db, ["Koriander", 1, "Bund"]);
+  setLineState(db, only(db).id, { checked: true });
+  const koriander = ingredientId(db, "Koriander");
+
+  setNeverBuy(db, koriander, true);
+  assert.equal(lines(db).length, 0);
+
+  setNeverBuy(db, koriander, false);
+  assert.equal(only(db).name, "Koriander");
+  assert.equal(only(db).checked, true);
+});
+
+test("ein Freitext-Eintrag mit demselben Namen bleibt auf der Liste", () => {
+  const db = emptyDb();
+  listWith(db, ["Wasser", 500, "ml"]);
+  setNeverBuy(db, ingredientId(db, "Wasser"), true);
+
+  // Von Hand eingetragen ist immer gewollt — da hängt keine Zutat dran.
+  addManualLine(db, "Wasser");
+
+  assert.deepEqual(lines(db).map((line) => line.name), ["Wasser"]);
+  assert.equal(only(db).ingredientId, null);
+});
+
+test("die Zutatenliste sagt, was nie eingekauft wird", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"], ["Wasser", 500, "ml"]);
+
+  setNeverBuy(db, ingredientId(db, "Wasser"), true);
+  setNeverBuy(db, ingredientId(db, "Wasser"), true); // zweimal ist kein Fehler
+
+  const never = listIngredients(db).filter((i) => i.neverBuy).map((i) => i.name);
+  assert.deepEqual(never, ["Wasser"]);
+});
+
+test("kennt keine Zutat, die es nicht gibt, um sie auszunehmen", () => {
+  const db = emptyDb();
+  assert.match(refusal(() => setNeverBuy(db, 404, true)), /404/);
 });
 
 test("kennt keine Zeile, die es nicht gibt", () => {

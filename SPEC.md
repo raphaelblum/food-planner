@@ -319,8 +319,15 @@ Rest des Kapitels steht ohne es.
     auf zwei Handys sinnvoll).
   - **Streichen** vor dem Einkauf („haben wir noch daheim“).
   - **Manuelle Freitext-Einträge** für Nicht-Rezept-Artikel („Klopapier“).
+  - **Nie einkaufen** — das dauerhafte Streichen, an der Zutat statt an der
+    Zeile: Was immer daheim ist (Wasser) oder nicht gegessen wird (Koriander),
+    kommt in keiner Woche auf die Liste. Im Rezept bleibt die Zutat stehen.
+    Gesetzt im ⋯-Menü einer Zeile, gesehen und zurückgenommen auf der Seite
+    „Nie einkaufen“ am Ende der Liste. Die Liste blendet die Zutat beim Lesen
+    aus, statt sie beim Schreiben wegzulassen — zurückgenommen steht die Zeile
+    wieder da, mit ihrem Häkchen. Freitext-Einträge betrifft es nicht.
 - **Kein Vorrats-Inventar** — bewusst entschieden; das Streichen deckt den
-  Bedarf.
+  Bedarf. „Nie einkaufen“ ist keines: keine Mengen, kein Bestand.
 
 ## Speicherung
 

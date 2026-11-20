@@ -293,6 +293,26 @@ export function sweepDoneManualLines(db: DatabaseSync): void {
   ).run();
 }
 
+// ---- Never bought ----
+
+/**
+ * Marks an ingredient as never bought, or takes that back. It sticks to the
+ * ingredient, so it holds for every recipe and every week after; the recipes
+ * keep it. The list hides it on reading, which is why this changes no line.
+ */
+export function setNeverBuy(db: DatabaseSync, ingredientId: number, never: boolean): void {
+  const known = db.prepare("SELECT 1 FROM ingredients WHERE id = ?").get(ingredientId);
+  if (!known) throw httpMessage(404, `unknown ingredient ${ingredientId}`);
+
+  if (never) {
+    db.prepare(
+      "INSERT INTO ingredient_never_buy (ingredient_id) VALUES (?) ON CONFLICT DO NOTHING",
+    ).run(ingredientId);
+  } else {
+    db.prepare("DELETE FROM ingredient_never_buy WHERE ingredient_id = ?").run(ingredientId);
+  }
+}
+
 // ---- Reading ----
 
 /** The list of the current plan, or null while no plan has been applied. */
@@ -332,7 +352,12 @@ function readLines(db: DatabaseSync, planId: number): LineRow[] {
          FROM shopping_items s
          LEFT JOIN ingredients i ON i.id = s.ingredient_id
          LEFT JOIN units u       ON u.id = s.unit_id
-        WHERE s.plan_id = ? OR s.plan_id IS NULL
+        WHERE (s.plan_id = ? OR s.plan_id IS NULL)
+          -- Never bought: hidden here rather than left out when the list is
+          -- written, so taking the ingredient back restores its lines as they
+          -- were. A free-text line has no ingredient and always shows.
+          AND (s.ingredient_id IS NULL
+               OR s.ingredient_id NOT IN (SELECT ingredient_id FROM ingredient_never_buy))
         -- Manual lines carry a position sequence of their own, so they sort
         -- behind the plan's lines instead of interleaving with them.
         ORDER BY (s.plan_id IS NULL), s.position, s.id`,
