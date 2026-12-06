@@ -105,6 +105,9 @@ CREATE TABLE IF NOT EXISTS shopping_items (
   checked       INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
   struck        INTEGER NOT NULL DEFAULT 0 CHECK (struck IN (0, 1)),
   position      INTEGER NOT NULL DEFAULT 0,
+  -- Handed over to Bring (bring.ts). Added after the table, so `migrate` adds
+  -- it to databases that predate it.
+  sent          INTEGER NOT NULL DEFAULT 0 CHECK (sent IN (0, 1)),
   CHECK ((ingredient_id IS NULL) <> (manual_text IS NULL)),
   CHECK ((manual_text IS NULL) = (plan_id IS NOT NULL))
 );

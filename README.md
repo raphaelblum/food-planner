@@ -48,6 +48,12 @@ Der Cookidoo-Import holt die Seite vom Server aus, nicht aus dem Browser. Er
 braucht also einen Netzzugang vom Pi nach draußen; hinter einem Proxy startet
 Node mit `--use-env-proxy`.
 
+„Nach Bring übertragen“ auf der Einkaufsliste spricht über den Supervisor mit
+der Home-Assistant-API (`homeassistant_api: true`) und braucht dort die
+Bring-Integration. Lokal fehlt der Supervisor; mit `HA_API_URL`
+(`http://<ha>:8123/api`) und `HA_TOKEN` (ein Long-Lived Access Token) spricht
+der Dev-Server stattdessen mit einer echten Instanz.
+
 ## In Home Assistant installieren
 
 Alles im Browser, ohne Dateizugriff auf den Pi. Vorausgesetzt ist HAOS in der

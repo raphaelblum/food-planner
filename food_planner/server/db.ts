@@ -73,6 +73,19 @@ export function openDb(path = dbPath): DatabaseSync {
 function migrate(db: DatabaseSync): void {
   migrateStandingManualLines(db);
   migrateDishLink(db);
+  migrateSentToBring(db);
+}
+
+/** Adds shopping_items.sent, the mark of a line handed over to Bring. */
+function migrateSentToBring(db: DatabaseSync): void {
+  const found = db
+    .prepare("SELECT 1 FROM pragma_table_info('shopping_items') WHERE name = 'sent'")
+    .get();
+  if (!found) {
+    db.exec(
+      "ALTER TABLE shopping_items ADD COLUMN sent INTEGER NOT NULL DEFAULT 0 CHECK (sent IN (0, 1))",
+    );
+  }
 }
 
 /**

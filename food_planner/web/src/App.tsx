@@ -136,12 +136,17 @@ export function App() {
         }}
       />
     ) : area === "shopping" ? (
-      <ShoppingPage
-        list={shopping}
-        onList={setShopping}
-        categories={categories}
-        onNeverBuy={() => setManagingNeverBuy(true)}
-      />
+      <>
+        <ShoppingPage
+          list={shopping}
+          onList={setShopping}
+          categories={categories}
+          onNeverBuy={() => setManagingNeverBuy(true)}
+          onToast={setToast}
+        />
+        {/* Sending to Bring is the shopping list's. */}
+        {toast && <div className="toast">{toast}</div>}
+      </>
     ) : area === "season" ? (
       <SeasonsPage
         seasons={seasons}
@@ -165,7 +170,7 @@ export function App() {
           onOpen={setEditing}
           onUnits={() => setManagingUnits(true)}
         />
-        {/* Saving and archiving are the only sources of a toast so far. */}
+        {/* Saving and archiving are the recipe list's sources of a toast. */}
         {toast && <div className="toast">{toast}</div>}
       </>
     );

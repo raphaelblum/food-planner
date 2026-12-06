@@ -4,6 +4,8 @@ import { dbPath, readSettings } from "./db.ts";
 import { listCategories, setIngredientCategory } from "./categories.ts";
 import { deleteUnit, listUnits, renameUnit, reorderUnits } from "./units.ts";
 import { importCookidoo } from "./cookidoo.ts";
+import { bringLists, sendToBring } from "./bring.ts";
+import { homeAssistant, type HomeAssistant } from "./homeassistant.ts";
 import { HttpError, readJson } from "./http.ts";
 import { drawDraft, drawSlot, type SlotRequest, type TimeCategory } from "./draw.ts";
 import { addDish, removeDish, type DishInput } from "./dishes.ts";
@@ -40,7 +42,7 @@ import {
   type OverrideMode,
 } from "./seasons.ts";
 
-export function apiRouter(db: DatabaseSync): Router {
+export function apiRouter(db: DatabaseSync, ha: HomeAssistant = homeAssistant): Router {
   return createRouter({
     "GET /api/health": () => ({ ok: true, db: dbPath }),
     "GET /api/units": () => listUnits(db),
@@ -257,6 +259,22 @@ export function apiRouter(db: DatabaseSync): Router {
     "DELETE /api/shopping/:id": (_req, { id }) => {
       removeManualLine(db, id);
       return shoppingList(db);
+    },
+
+    // ---- Bring ----
+
+    // The Bring lists HA knows, for choosing where the list goes.
+    "GET /api/bring/lists": () => bringLists(db, ha),
+
+    // Sends what isn't in Bring yet. A list id comes along when the tap chose
+    // the list; without one the list chosen before is used. The answer is the
+    // list with the sent lines marked, and how many items went.
+    "POST /api/bring/send": async (req) => {
+      const { listId } = await readJson<{ listId?: unknown }>(req);
+      if (listId !== undefined && typeof listId !== "string") {
+        throw new HttpError(400, { error: "listId missing" });
+      }
+      return sendToBring(db, ha, listId);
     },
   });
 }

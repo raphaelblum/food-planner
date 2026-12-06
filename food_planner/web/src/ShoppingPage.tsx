@@ -7,8 +7,20 @@
 // list is read from the top, and scrolling past everything already in the cart
 // is what it cost before. Both halves keep the store's headings — the way
 // through the shop is what orders a shopping list, in either half.
+//
+// Or the list goes to Bring: gone through at home, what is there struck, and
+// the rest sent with one tap. A sent line counts as done here — the shopping
+// goes on in Bring.
 import { useEffect, useState } from "react";
-import { api, message, type ShoppingGroup, type ShoppingLine, type ShoppingList } from "./api.ts";
+import {
+  api,
+  BringListMissing,
+  message,
+  type BringList,
+  type ShoppingGroup,
+  type ShoppingLine,
+  type ShoppingList,
+} from "./api.ts";
 
 /** An open ⋯ menu: the row, and the heading it currently stands under. */
 interface OpenMenu {
@@ -24,10 +36,21 @@ interface OpenMenu {
  */
 const SINK_MS = 300;
 
-/** In the cart or already at home — either way not to be got any more. */
+/** In the cart, at home or in Bring — either way not to be got from here any more. */
 function isDone(line: ShoppingLine): boolean {
-  return line.checked || line.struck;
+  return line.checked || line.struck || line.sent;
 }
+
+/**
+ * How many Bring items a tap would send: the names with a line still wanted and
+ * not yet sent. One per name, because Bring keeps a name only once (`bring.ts`).
+ */
+function pendingForBring(lines: ShoppingLine[]): number {
+  return new Set(lines.filter((line) => !isDone(line)).map((line) => line.name)).size;
+}
+
+/** The choice of Bring lists while it is open; "loading" until HA has answered. */
+type Picker = { lists: BringList[]; selected: string | null } | "loading";
 
 /**
  * The list split in two, headings kept on both sides. Empty groups are dropped
@@ -64,8 +87,9 @@ export function ShoppingPage(props: {
   categories: string[];
   /** Opens the ingredients that never go on the list. */
   onNeverBuy: () => void;
+  onToast: (text: string) => void;
 }) {
-  const { list, onList, categories, onNeverBuy } = props;
+  const { list, onList, categories, onNeverBuy, onToast } = props;
   // The row whose ⋯ menu is open. One at a time: it covers the list.
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [text, setText] = useState("");
@@ -73,6 +97,9 @@ export function ShoppingPage(props: {
   // The rows just ticked, still sinking towards the done half. A set, not one
   // id: two rows ticked in quick succession both get to sink.
   const [sinking, setSinking] = useState<ReadonlySet<number>>(() => new Set());
+  const [picker, setPicker] = useState<Picker | null>(null);
+  // A send in flight: the button waits, so a second tap doesn't send it twice.
+  const [sending, setSending] = useState(false);
 
   // Opening the area reads the list: while this phone was on another tab, the
   // second one shopping along has ticked things off. Once per visit is enough —
@@ -112,6 +139,42 @@ export function ShoppingPage(props: {
     void write(() => api.setLine(line.id, { checked: next }));
   };
 
+  /** Opens the choice of Bring lists, as HA knows them right now. */
+  const chooseList = async () => {
+    setError(null);
+    setPicker("loading");
+    try {
+      setPicker(await api.bringLists());
+    } catch (err) {
+      setPicker(null);
+      setError(`Die Bring-Listen kamen nicht: ${message(err)}`);
+    }
+  };
+
+  /** Sends what isn't in Bring yet; the first time, the list is asked for first. */
+  const sendToBring = async (listId?: string) => {
+    setError(null);
+    setSending(true);
+    try {
+      const out = await api.sendToBring(listId);
+      if (out.shopping) onList(out.shopping);
+      onToast(out.sent === 1 ? "1 Artikel ist in Bring" : `${out.sent} Artikel sind in Bring`);
+    } catch (err) {
+      if (err instanceof BringListMissing) {
+        void chooseList();
+      } else {
+        setError(`Nach Bring ging es nicht: ${message(err)}`);
+        // Part of it may have arrived before the error; the list says which.
+        api
+          .shopping()
+          .then((fresh) => fresh && onList(fresh))
+          .catch(() => {});
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
   if (!list) {
     return (
       <div className="page">
@@ -130,9 +193,12 @@ export function ShoppingPage(props: {
   }
 
   const all = list.groups.flatMap((group) => group.lines);
-  // Struck lines aren't bought, so they don't belong in what's left to get.
-  const wanted = all.filter((line) => !line.struck);
+  // Struck lines aren't bought, so they don't belong in what's left to get —
+  // and sent ones are got in Bring, not here.
+  const wanted = all.filter((line) => !line.struck && !line.sent);
   const inCart = wanted.filter((line) => line.checked).length;
+  const inBring = all.filter((line) => line.sent && !line.struck).length;
+  const pending = pendingForBring(all);
   const [open, done] = split(list.groups, sinking);
 
   return (
@@ -140,11 +206,31 @@ export function ShoppingPage(props: {
       <div className="page-head">
         <h1>Einkauf</h1>
         <span className="count">
-          {inCart} / {wanted.length} im Wagen
+          {/* Once everything went to Bring there is no cart here to count. */}
+          {[
+            (wanted.length > 0 || inBring === 0) && `${inCart} / ${wanted.length} im Wagen`,
+            inBring > 0 && `${inBring} in Bring`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
       </div>
 
       {error && <div className="banner">{error}</div>}
+
+      {/* At the top: the list is gone through from here downwards, striking
+          what is at home, and the tap that sends the rest is wanted right
+          after — without scrolling back past the whole list. */}
+      {pending > 0 && (
+        <div className="bring-bar">
+          <button className="primary" disabled={sending} onClick={() => void sendToBring()}>
+            {sending ? "Wird übertragen …" : `Nach Bring übertragen (${pending})`}
+          </button>
+          <button className="bar-link" disabled={sending} onClick={() => void chooseList()}>
+            Liste wählen
+          </button>
+        </div>
+      )}
 
       {open.map((group) => (
         <Group
@@ -157,7 +243,9 @@ export function ShoppingPage(props: {
       ))}
 
       {open.length === 0 && done.length > 0 && (
-        <div className="empty">Alles erledigt — der Wagen ist voll.</div>
+        <div className="empty">
+          {inBring > 0 ? "Alles übrige ist in Bring." : "Alles erledigt — der Wagen ist voll."}
+        </div>
       )}
 
       {/* Above the done half: adding something is part of the shopping, so it
@@ -228,6 +316,17 @@ export function ShoppingPage(props: {
         />
       )}
 
+      {picker && (
+        <BringPicker
+          picker={picker}
+          onClose={() => setPicker(null)}
+          onPick={(id) => {
+            setPicker(null);
+            void sendToBring(id);
+          }}
+        />
+      )}
+
       {/* At the very end, out of the way of the shopping: it is looked at
           rarely, and the ⋯ menu of a line is the quick way in. */}
       <button className="bar-link history-link" onClick={onNeverBuy}>
@@ -265,6 +364,7 @@ function Group(props: {
             )}
             <span className="shop-name">{line.name}</span>
             {line.struck && <span className="shop-tag">haben wir</span>}
+            {line.sent && !line.struck && <span className="shop-tag">in Bring</span>}
           </button>
           <button
             className="shop-more"
@@ -348,6 +448,39 @@ function LineMenu(props: {
           </button>
         )}
 
+        <button className="bar-link" onClick={onClose}>
+          Zurück
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Which Bring list the shopping goes to. Picking one sends at once — the sheet
+ * is opened by the tap that wanted to send, or by "Liste wählen" right next to
+ * it — and the choice is remembered for the taps after.
+ */
+function BringPicker(props: {
+  picker: Picker;
+  onClose: () => void;
+  onPick: (id: string) => void;
+}) {
+  const { picker, onClose, onPick } = props;
+  return (
+    <div className="sheet-back" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <b>In welche Bring-Liste?</b>
+        {picker === "loading" ? (
+          <div className="hint">Frage Home Assistant …</div>
+        ) : (
+          picker.lists.map((list) => (
+            <button key={list.id} className="sheet-item" onClick={() => onPick(list.id)}>
+              {list.name}
+              {list.id === picker.selected && " ✓"}
+            </button>
+          ))
+        )}
         <button className="bar-link" onClick={onClose}>
           Zurück
         </button>

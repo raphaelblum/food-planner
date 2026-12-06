@@ -202,6 +202,8 @@ export interface ShoppingLine {
   checked: boolean;
   /** Already at home, so it isn't bought — a different thing from `checked`. */
   struck: boolean;
+  /** Handed over to Bring, where the shopping goes on. */
+  sent: boolean;
   /** The dishes this line comes from. */
   sources: string[];
 }
@@ -229,6 +231,22 @@ export interface Applied {
   shopping: ShoppingList | null;
 }
 
+/** A Bring list of Home Assistant, by its entity id. */
+export interface BringList {
+  id: string;
+  name: string;
+}
+
+/** What a tap on "Nach Bring" leaves behind: the list with the sent lines marked. */
+export interface BringSent {
+  shopping: ShoppingList | null;
+  /** How many Bring items went. */
+  sent: number;
+}
+
+/** No Bring list is chosen yet — the page asks for one and taps again. */
+export class BringListMissing extends Error {}
+
 /** Carries the field errors from a 422 response on to the editor. */
 export class ValidationError extends Error {
   errors: FieldError[];
@@ -248,7 +266,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ValidationError(((await res.json()) as { errors: FieldError[] }).errors);
   }
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    const body = (await res.json().catch(() => ({}))) as { error?: string; needsList?: boolean };
+    if (body.needsList) throw new BringListMissing(body.error);
     throw new Error(body.error ?? `HTTP ${res.status}`);
   }
   return (await res.json()) as T;
@@ -353,6 +372,11 @@ export const api = {
   addLine: (text: string) =>
     request<ShoppingList>("api/shopping", { method: "POST", body: JSON.stringify({ text }) }),
   removeLine: (id: number) => request<ShoppingList>(`api/shopping/${id}`, { method: "DELETE" }),
+  /** The Bring lists Home Assistant knows, and the one chosen so far. */
+  bringLists: () => request<{ lists: BringList[]; selected: string | null }>("api/bring/lists"),
+  /** Sends what isn't in Bring yet; `listId` chooses the list and is remembered. */
+  sendToBring: (listId?: string) =>
+    request<BringSent>("api/bring/send", { method: "POST", body: JSON.stringify({ listId }) }),
   // Filing an ingredient into a category answers with the list as well: it is
   // set from the ⋯ menu, and the line is under its new heading right after.
   setCategory: (ingredientId: number, category: string) =>

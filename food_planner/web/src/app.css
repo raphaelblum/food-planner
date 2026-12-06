@@ -642,6 +642,14 @@ a.icon-button {
   letter-spacing: 1px;
 }
 
+/* Sending to Bring, above the list: the button, and the choice of list next to it. */
+.bring-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
 .shop-add {
   display: flex;
   gap: 8px;
@@ -1402,6 +1410,7 @@ a.icon-button {
   .shell-tabs,
   .shop-more,
   .shop-add,
+  .bring-bar,
   .sheet-back,
   .history-link,
   .page-head button {

@@ -27,6 +27,8 @@ export interface ShoppingLine {
   checked: boolean;
   /** Already at home, so it isn't bought — a different thing from `checked`. */
   struck: boolean;
+  /** Handed over to Bring, where the shopping goes on (`bring.ts`). */
+  sent: boolean;
   /** The dishes this line comes from; several, once lines were counted together. */
   sources: string[];
 }
@@ -120,10 +122,11 @@ function lineOrder(
  * Puts a one-off dish's line items onto the plan's list. They are counted like
  * a recipe's: a line that is already there takes one more, a new one goes in.
  * A tick or strike on the line stays — whoever ticked `Breze` will see the
- * count go up.
+ * count go up. A line already in Bring is due there again: the count it has
+ * there is the old one.
  */
 export function addDishLines(db: DatabaseSync, planId: number, dishId: number): void {
-  const bump = db.prepare("UPDATE shopping_items SET count = count + 1 WHERE id = ?");
+  const bump = db.prepare("UPDATE shopping_items SET count = count + 1, sent = 0 WHERE id = ?");
   const insert = db.prepare(
     `INSERT INTO shopping_items (plan_id, ingredient_id, amount, unit_id, count)
      VALUES (?, ?, ?, ?, 1)`,
@@ -149,10 +152,11 @@ export function addDishLines(db: DatabaseSync, planId: number, dishId: number): 
 
 /**
  * Takes a dish's share off the list again: one count per line item, and the
- * line goes once nothing is left of it. The source rows go with the dish.
+ * line goes once nothing is left of it. The source rows go with the dish. A
+ * line in Bring that keeps a count is due there again, with the smaller one.
  */
 export function removeDishLines(db: DatabaseSync, planId: number, dishId: number): void {
-  const drop = db.prepare("UPDATE shopping_items SET count = count - 1 WHERE id = ?");
+  const drop = db.prepare("UPDATE shopping_items SET count = count - 1, sent = 0 WHERE id = ?");
   const remove = db.prepare("DELETE FROM shopping_items WHERE id = ?");
   for (const item of dishItems(db, dishId)) {
     const found = findLine(db, planId, item);
@@ -283,13 +287,14 @@ export function removeManualLine(db: DatabaseSync, id: number): void {
 }
 
 /**
- * Clears the bought and the struck manual lines. Runs inside `applyPlan`'s
- * transaction — the handover is the moment the list starts over: what is done
- * goes with the old shopping trip, what is still open stays (issue 11).
+ * Clears the bought, the struck and the sent manual lines. Runs inside
+ * `applyPlan`'s transaction — the handover is the moment the list starts over:
+ * what is done goes with the old shopping trip, what is still open stays (issue
+ * 11). A line in Bring is done here; Bring has it.
  */
 export function sweepDoneManualLines(db: DatabaseSync): void {
   db.prepare(
-    "DELETE FROM shopping_items WHERE plan_id IS NULL AND (checked = 1 OR struck = 1)",
+    "DELETE FROM shopping_items WHERE plan_id IS NULL AND (checked = 1 OR struck = 1 OR sent = 1)",
   ).run();
 }
 
@@ -348,7 +353,8 @@ function readLines(db: DatabaseSync, planId: number): LineRow[] {
               u.name                          AS unit,
               s.count,
               s.checked,
-              s.struck
+              s.struck,
+              s.sent
          FROM shopping_items s
          LEFT JOIN ingredients i ON i.id = s.ingredient_id
          LEFT JOIN units u       ON u.id = s.unit_id
@@ -362,9 +368,13 @@ function readLines(db: DatabaseSync, planId: number): LineRow[] {
         -- behind the plan's lines instead of interleaving with them.
         ORDER BY (s.plan_id IS NULL), s.position, s.id`,
     )
-    .all(UNSORTED, planId) as unknown as (Omit<LineRow, "checked" | "struck" | "sources"> & {
+    .all(UNSORTED, planId) as unknown as (Omit<
+    LineRow,
+    "checked" | "struck" | "sent" | "sources"
+  > & {
     checked: number;
     struck: number;
+    sent: number;
   })[];
 
   const sources = readSources(db, planId);
@@ -372,6 +382,7 @@ function readLines(db: DatabaseSync, planId: number): LineRow[] {
     ...row,
     checked: row.checked === 1,
     struck: row.struck === 1,
+    sent: row.sent === 1,
     sources: sources.get(row.id) ?? [],
   }));
 }
