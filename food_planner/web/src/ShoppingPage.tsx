@@ -87,9 +87,11 @@ export function ShoppingPage(props: {
   categories: string[];
   /** Opens the ingredients that never go on the list. */
   onNeverBuy: () => void;
+  /** Opens what goes on the list every week („Jede Woche"). */
+  onWeekly: () => void;
   onToast: (text: string) => void;
 }) {
-  const { list, onList, categories, onNeverBuy, onToast } = props;
+  const { list, onList, categories, onNeverBuy, onWeekly, onToast } = props;
   // The row whose ⋯ menu is open. One at a time: it covers the list.
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [text, setText] = useState("");
@@ -184,7 +186,10 @@ export function ShoppingPage(props: {
           Einkaufsliste.
         </div>
         {/* Reachable before the first list too: Wasser can be ruled out
-            before it ever turns up. */}
+            before it ever turns up, and Bananen wait for the first plan. */}
+        <button className="bar-link history-link" onClick={onWeekly}>
+          Jede Woche ›
+        </button>
         <button className="bar-link history-link" onClick={onNeverBuy}>
           Nie einkaufen ›
         </button>
@@ -327,8 +332,11 @@ export function ShoppingPage(props: {
         />
       )}
 
-      {/* At the very end, out of the way of the shopping: it is looked at
-          rarely, and the ⋯ menu of a line is the quick way in. */}
+      {/* At the very end, out of the way of the shopping: both are looked at
+          rarely, and the ⋯ menu of a line is the quick way to never buy. */}
+      <button className="bar-link history-link" onClick={onWeekly}>
+        Jede Woche ›
+      </button>
       <button className="bar-link history-link" onClick={onNeverBuy}>
         Nie einkaufen ›
       </button>

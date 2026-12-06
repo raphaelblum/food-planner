@@ -196,3 +196,24 @@ CREATE TABLE IF NOT EXISTS shopping_item_dish_sources (
   dish_id          INTEGER NOT NULL REFERENCES plan_dishes(id) ON DELETE CASCADE,
   PRIMARY KEY (shopping_item_id, dish_id)
 );
+
+-- ---- Jede Woche ----
+
+-- What is bought every week whatever the plan says (Bananen, Joghurt). Every
+-- applied plan writes these onto its own list as ordinary plan lines, so a
+-- tick goes with the plan and the next one brings them back unticked. One row
+-- per ingredient — more of it is a bigger amount, not a second row.
+CREATE TABLE IF NOT EXISTS weekly_items (
+  id            INTEGER PRIMARY KEY,
+  ingredient_id INTEGER NOT NULL UNIQUE REFERENCES ingredients(id) ON DELETE CASCADE,
+  amount        REAL NOT NULL CHECK (amount > 0),
+  unit_id       INTEGER NOT NULL REFERENCES units(id)
+);
+
+-- The "from: Jede Woche" of a line, and the share a weekly item has in it:
+-- taking the item off subtracts exactly this, even after its amount changed.
+CREATE TABLE IF NOT EXISTS shopping_item_weekly_sources (
+  shopping_item_id INTEGER NOT NULL REFERENCES shopping_items(id) ON DELETE CASCADE,
+  weekly_item_id   INTEGER NOT NULL REFERENCES weekly_items(id) ON DELETE CASCADE,
+  PRIMARY KEY (shopping_item_id, weekly_item_id)
+);

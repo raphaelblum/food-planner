@@ -257,6 +257,24 @@ export class ValidationError extends Error {
   }
 }
 
+/** What is bought every week whatever the plan says (`server/weekly.ts`). */
+export interface WeeklyItem {
+  id: number;
+  ingredientId: number;
+  name: string;
+  amount: number;
+  unitId: number;
+  unit: string;
+  /** Never bought wins: the list hides the line, the page says why. */
+  neverBuy: boolean;
+}
+
+export interface WeeklyLine {
+  name: string;
+  amount: number;
+  unitId: number;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -372,6 +390,14 @@ export const api = {
   addLine: (text: string) =>
     request<ShoppingList>("api/shopping", { method: "POST", body: JSON.stringify({ text }) }),
   removeLine: (id: number) => request<ShoppingList>(`api/shopping/${id}`, { method: "DELETE" }),
+  // „Jede Woche". Every write answers with all items; the shopping list they
+  // reach is read again when the page closes.
+  weekly: () => request<WeeklyItem[]>("api/weekly"),
+  addWeekly: (line: WeeklyLine) =>
+    request<WeeklyItem[]>("api/weekly", { method: "POST", body: JSON.stringify(line) }),
+  updateWeekly: (id: number, line: WeeklyLine) =>
+    request<WeeklyItem[]>(`api/weekly/${id}`, { method: "PUT", body: JSON.stringify(line) }),
+  removeWeekly: (id: number) => request<WeeklyItem[]>(`api/weekly/${id}`, { method: "DELETE" }),
   /** The Bring lists Home Assistant knows, and the one chosen so far. */
   bringLists: () => request<{ lists: BringList[]; selected: string | null }>("api/bring/lists"),
   /** Sends what isn't in Bring yet; `listId` chooses the list and is remembered. */

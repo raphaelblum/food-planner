@@ -8,7 +8,7 @@ import { inTransaction } from "./db.ts";
 import { listDishes, type PlanDish } from "./dishes.ts";
 import { httpMessage } from "./http.ts";
 import { listRecipes, type Recipe, type RecipeType } from "./recipes.ts";
-import { sweepDoneManualLines, writeShoppingList } from "./shopping.ts";
+import { sweepDoneManualLines, writeShoppingList, writeWeeklyLines } from "./shopping.ts";
 import { isoWeek } from "./weeks.ts";
 
 /** A dish of the draft, as it is handed over for applying. */
@@ -76,6 +76,8 @@ export function applyPlan(db: DatabaseSync, entries: PlanEntry[], now = new Date
     // Einkaufsliste"), so it is written here and not on the first look into the
     // shopping area.
     writeShoppingList(db, planId, items);
+    // What is bought every week comes back with every plan, unticked.
+    writeWeeklyLines(db, planId);
     // The handover also starts the list over: bought and struck manual lines
     // go, the still-open errands stay on the fresh list (issue 11).
     sweepDoneManualLines(db);

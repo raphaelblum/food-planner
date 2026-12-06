@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AppShell, type Area } from "./AppShell.tsx";
 import { NeverBuyPage } from "./NeverBuyPage.tsx";
+import { WeeklyPage } from "./WeeklyPage.tsx";
 import { PlanPage } from "./PlanPage.tsx";
 import { RecipeEditor } from "./RecipeEditor.tsx";
 import { RecipesPage } from "./RecipesPage.tsx";
@@ -37,6 +38,7 @@ export function App() {
   const [editing, setEditing] = useState<Recipe | null | undefined>(undefined);
   const [managingUnits, setManagingUnits] = useState(false);
   const [managingNeverBuy, setManagingNeverBuy] = useState(false);
+  const [managingWeekly, setManagingWeekly] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
 
@@ -142,6 +144,7 @@ export function App() {
           onList={setShopping}
           categories={categories}
           onNeverBuy={() => setManagingNeverBuy(true)}
+          onWeekly={() => setManagingWeekly(true)}
           onToast={setToast}
         />
         {/* Sending to Bring is the shopping list's. */}
@@ -219,6 +222,18 @@ export function App() {
         // underneath is read again.
         onClose={async () => {
           setManagingNeverBuy(false);
+          const fresh = await api.shopping();
+          if (fresh) setShopping(fresh);
+        }}
+      />
+    ) : managingWeekly ? (
+      <WeeklyPage
+        units={units}
+        ingredients={ingredients}
+        onIngredients={setIngredients}
+        // Every change reaches the list that stands, so it is read again.
+        onClose={async () => {
+          setManagingWeekly(false);
           const fresh = await api.shopping();
           if (fresh) setShopping(fresh);
         }}

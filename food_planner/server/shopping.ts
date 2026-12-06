@@ -5,7 +5,8 @@
 // the old one stays in the database but is shown nowhere (issue 09). Manual
 // lines are the exception: they belong to no plan and stay on the list until
 // they are bought or struck (issue 11). A one-off dish added to the plan later
-// adds its lines to the stored list rather than rewriting it.
+// adds its lines to the stored list rather than rewriting it, and so does a
+// change to „Jede Woche", whose items every applied plan writes afresh.
 import type { DatabaseSync } from "node:sqlite";
 import { listCategories, UNSORTED } from "./categories.ts";
 import { httpMessage } from "./http.ts";
@@ -126,44 +127,111 @@ function lineOrder(
  * there is the old one.
  */
 export function addDishLines(db: DatabaseSync, planId: number, dishId: number): void {
-  const bump = db.prepare("UPDATE shopping_items SET count = count + 1, sent = 0 WHERE id = ?");
-  const insert = db.prepare(
-    `INSERT INTO shopping_items (plan_id, ingredient_id, amount, unit_id, count)
-     VALUES (?, ?, ?, ?, 1)`,
-  );
   const source = db.prepare(
     `INSERT INTO shopping_item_dish_sources (shopping_item_id, dish_id) VALUES (?, ?)
      ON CONFLICT DO NOTHING`,
   );
-  for (const item of dishItems(db, dishId)) {
-    const found = findLine(db, planId, item);
-    let lineId: number;
-    if (found) {
-      bump.run(found.id);
-      lineId = found.id;
-    } else {
-      const res = insert.run(planId, item.ingredientId, item.amount, item.unitId);
-      lineId = Number(res.lastInsertRowid);
-    }
-    source.run(lineId, dishId);
-  }
+  for (const item of dishItems(db, dishId)) source.run(putLine(db, planId, item), dishId);
   sortPlanLines(db, planId);
 }
 
 /**
  * Takes a dish's share off the list again: one count per line item, and the
- * line goes once nothing is left of it. The source rows go with the dish. A
- * line in Bring that keeps a count is due there again, with the smaller one.
+ * line goes once nothing is left of it. The source rows go with the dish.
  */
 export function removeDishLines(db: DatabaseSync, planId: number, dishId: number): void {
-  const drop = db.prepare("UPDATE shopping_items SET count = count - 1, sent = 0 WHERE id = ?");
-  const remove = db.prepare("DELETE FROM shopping_items WHERE id = ?");
   for (const item of dishItems(db, dishId)) {
     const found = findLine(db, planId, item);
-    if (!found) continue;
-    if (found.count > 1) drop.run(found.id);
-    else remove.run(found.id);
+    if (found) takeLine(db, found);
   }
+}
+
+/**
+ * One more of a line item on the plan's list: the line with the same key takes
+ * one more, otherwise a new one goes in. Answers with the line's id. A line
+ * already in Bring is due there again: the count it has there is the old one.
+ */
+function putLine(db: DatabaseSync, planId: number, item: LineKey): number {
+  const found = findLine(db, planId, item);
+  if (found) {
+    db.prepare("UPDATE shopping_items SET count = count + 1, sent = 0 WHERE id = ?").run(found.id);
+    return found.id;
+  }
+  const res = db
+    .prepare(
+      `INSERT INTO shopping_items (plan_id, ingredient_id, amount, unit_id, count)
+       VALUES (?, ?, ?, ?, 1)`,
+    )
+    .run(planId, item.ingredientId, item.amount, item.unitId);
+  return Number(res.lastInsertRowid);
+}
+
+/**
+ * One less of a line: it goes once nothing is left of it. A line in Bring that
+ * keeps a count is due there again, with the smaller one.
+ */
+function takeLine(db: DatabaseSync, line: { id: number; count: number }): void {
+  if (line.count > 1) {
+    db.prepare("UPDATE shopping_items SET count = count - 1, sent = 0 WHERE id = ?").run(line.id);
+  } else {
+    db.prepare("DELETE FROM shopping_items WHERE id = ?").run(line.id);
+  }
+}
+
+// ---- Jede Woche ----
+
+/** The origin a weekly item's line names, „aus: Jede Woche". */
+export const WEEKLY = "Jede Woche";
+
+/**
+ * Puts every weekly item onto a freshly applied plan's list. Runs inside
+ * `applyPlan`'s transaction, after the dishes' lines: an item the same as a
+ * recipe's line item is counted with it, like a second dish would be.
+ */
+export function writeWeeklyLines(db: DatabaseSync, planId: number): void {
+  const ids = db.prepare("SELECT id FROM weekly_items").all() as unknown as { id: number }[];
+  for (const { id } of ids) putWeeklyLine(db, planId, id);
+  sortPlanLines(db, planId);
+}
+
+/** Puts one weekly item onto the plan's list — the one just added or changed. */
+export function addWeeklyLine(db: DatabaseSync, planId: number, weeklyId: number): void {
+  putWeeklyLine(db, planId, weeklyId);
+  sortPlanLines(db, planId);
+}
+
+function putWeeklyLine(db: DatabaseSync, planId: number, weeklyId: number): void {
+  const item = db
+    .prepare(
+      `SELECT ingredient_id AS ingredientId, amount, unit_id AS unitId
+         FROM weekly_items WHERE id = ?`,
+    )
+    .get(weeklyId) as unknown as LineKey;
+  db.prepare(
+    `INSERT INTO shopping_item_weekly_sources (shopping_item_id, weekly_item_id) VALUES (?, ?)
+     ON CONFLICT DO NOTHING`,
+  ).run(putLine(db, planId, item), weeklyId);
+}
+
+/**
+ * Takes a weekly item's share off the plan's list. Found by its source row and
+ * not by its key: when the amount has just changed, the key on the list is the
+ * old one.
+ */
+export function removeWeeklyLine(db: DatabaseSync, planId: number, weeklyId: number): void {
+  const line = db
+    .prepare(
+      `SELECT s.id, s.count
+         FROM shopping_items s
+         JOIN shopping_item_weekly_sources ws ON ws.shopping_item_id = s.id
+        WHERE ws.weekly_item_id = ? AND s.plan_id = ?`,
+    )
+    .get(weeklyId, planId) as { id: number; count: number } | undefined;
+  if (!line) return;
+  db.prepare(
+    "DELETE FROM shopping_item_weekly_sources WHERE shopping_item_id = ? AND weekly_item_id = ?",
+  ).run(line.id, weeklyId);
+  takeLine(db, line);
 }
 
 interface LineKey {
@@ -389,13 +457,14 @@ function readLines(db: DatabaseSync, planId: number): LineRow[] {
 
 /**
  * The dish names per line, in the order the dishes were written — the recipes
- * of the plan first, then the one-off dishes in the order they were added.
+ * of the plan first, then the one-off dishes in the order they were added, and
+ * „Jede Woche" last.
  */
 function readSources(db: DatabaseSync, planId: number): Map<number, string[]> {
   const rows = db
     .prepare(
       `SELECT itemId, name FROM (
-         SELECT src.shopping_item_id AS itemId, r.name AS name, 0 AS oneOff, src.id AS rank
+         SELECT src.shopping_item_id AS itemId, r.name AS name, 0 AS kind, src.id AS rank
            FROM shopping_item_sources src
            JOIN shopping_items s ON s.id = src.shopping_item_id
            JOIN recipes r        ON r.id = src.recipe_id
@@ -406,10 +475,15 @@ function readSources(db: DatabaseSync, planId: number): Map<number, string[]> {
            JOIN shopping_items s ON s.id = ds.shopping_item_id
            JOIN plan_dishes d    ON d.id = ds.dish_id
           WHERE s.plan_id = ?
+         UNION ALL
+         SELECT ws.shopping_item_id, ?, 2, 0
+           FROM shopping_item_weekly_sources ws
+           JOIN shopping_items s ON s.id = ws.shopping_item_id
+          WHERE s.plan_id = ?
        )
-       ORDER BY oneOff, rank`,
+       ORDER BY kind, rank`,
     )
-    .all(planId, planId) as unknown as { itemId: number; name: string }[];
+    .all(planId, planId, WEEKLY, planId) as unknown as { itemId: number; name: string }[];
 
   const byItem = new Map<number, string[]>();
   for (const row of rows) append(byItem, row.itemId, row.name);

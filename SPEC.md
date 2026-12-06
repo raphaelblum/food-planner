@@ -332,6 +332,16 @@ Rest des Kapitels steht ohne es.
     „Nie einkaufen“ am Ende der Liste. Die Liste blendet die Zutat beim Lesen
     aus, statt sie beim Schreiben wegzulassen — zurückgenommen steht die Zeile
     wieder da, mit ihrem Häkchen. Freitext-Einträge betrifft es nicht.
+  - **Jede Woche** — das Gegenstück: Was unabhängig vom Plan jede Woche
+    gekauft wird (Bananen, Joghurt), steht als Zeile mit Zutat, Menge und
+    Einheit auf der Seite „Jede Woche“ am Ende der Liste, jede Zutat höchstens
+    einmal. Jede Plan-Übernahme schreibt diese Zeilen frisch und ungehakt auf
+    die Liste des neuen Plans, auch beim Ersetzen in derselben Woche; danach
+    gelten sie wie Rezept-Zeilen: abhaken, streichen („haben wir noch“),
+    gleiche Zutat + Menge + Einheit wird mitgezählt, Herkunft „Jede Woche“.
+    Änderungen auf der Seite wirken sofort auf die laufende Liste. Ohne Plan
+    werden sie nur gespeichert und kommen mit dem ersten. „Nie einkaufen“
+    gewinnt; die Seite zeigt so eine Zeile mit einem Hinweis.
 - **Kein Vorrats-Inventar** — bewusst entschieden; das Streichen deckt den
   Bedarf. „Nie einkaufen“ ist keines: keine Mengen, kein Bestand.
 

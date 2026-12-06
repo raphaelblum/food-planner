@@ -1078,6 +1078,23 @@ a.icon-button {
   border-color: var(--accent);
 }
 
+/* Jede Woche: the row's text is the button that opens it for a change. */
+.weekly-name {
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.unit-row.editing {
+  border-color: var(--accent);
+}
+
+.weekly-note {
+  color: var(--muted);
+  font-style: normal;
+}
+
 .unit-move {
   flex: none;
   border: 0;

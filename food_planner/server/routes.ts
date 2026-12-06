@@ -11,6 +11,7 @@ import { drawDraft, drawSlot, type SlotRequest, type TimeCategory } from "./draw
 import { addDish, removeDish, type DishInput } from "./dishes.ts";
 import { applyPlan, currentPlan, planHistory, type PlanEntry } from "./plan.ts";
 import { createRouter, type Router } from "./router.ts";
+import { addWeekly, listWeekly, removeWeekly, updateWeekly } from "./weekly.ts";
 import {
   addManualLine,
   removeManualLine,
@@ -28,6 +29,7 @@ import {
   setArchived,
   updateRecipe,
   validate,
+  type IngredientInput,
   type RecipeInput,
   type RecipeType,
 } from "./recipes.ts";
@@ -261,6 +263,28 @@ export function apiRouter(db: DatabaseSync, ha: HomeAssistant = homeAssistant): 
       return shoppingList(db);
     },
 
+    // ---- Jede Woche ----
+
+    // What is bought every week (Bananen, Joghurt). The writes answer with the
+    // weekly items, the page they are made on; they reach the list that stands
+    // as well, and the list is read again by whoever goes back to it.
+    "GET /api/weekly": () => listWeekly(db),
+
+    "POST /api/weekly": async (req) => {
+      addWeekly(db, readLine(await readJson<unknown>(req)));
+      return listWeekly(db);
+    },
+
+    "PUT /api/weekly/:id": async (req, { id }) => {
+      updateWeekly(db, id, readLine(await readJson<unknown>(req)));
+      return listWeekly(db);
+    },
+
+    "DELETE /api/weekly/:id": (_req, { id }) => {
+      removeWeekly(db, id);
+      return listWeekly(db);
+    },
+
     // ---- Bring ----
 
     // The Bring lists HA knows, for choosing where the list goes.
@@ -300,6 +324,20 @@ function readDishIngredients(raw: unknown): DishInput["ingredients"] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) throw new HttpError(400, { error: "ingredients missing" });
   return raw as DishInput["ingredients"];
+}
+
+/**
+ * One weekly item: name, amount, unit. Whether it is complete is the writer's
+ * word; this only refuses what isn't an object.
+ */
+function readLine(raw: unknown): IngredientInput {
+  if (!raw || typeof raw !== "object") throw new HttpError(400, { error: "line missing" });
+  const line = raw as Partial<IngredientInput>;
+  return {
+    name: typeof line.name === "string" ? line.name : "",
+    amount: line.amount as number,
+    unitId: line.unitId as number,
+  };
 }
 
 /**
