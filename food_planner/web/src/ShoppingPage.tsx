@@ -11,7 +11,7 @@
 // Or the list goes to Bring: gone through at home, what is there struck, and
 // the rest sent with one tap. A sent line counts as done here — the shopping
 // goes on in Bring.
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import {
   api,
   BringListMissing,
@@ -21,6 +21,11 @@ import {
   type ShoppingLine,
   type ShoppingList,
 } from "./api.ts";
+import { Icon } from "./icons.tsx";
+import type { ListSync } from "./listSync.ts";
+import { formatAmount } from "./numbers.ts";
+import { Sheet } from "./Sheet.tsx";
+import { Banner } from "./Subpage.tsx";
 
 /** An open ⋯ menu: the row, and the heading it currently stands under. */
 interface OpenMenu {
@@ -29,12 +34,24 @@ interface OpenMenu {
 }
 
 /**
- * How long a ticked row is left where it stands before it moves down. Matches
- * the `sink` animation in app.css: the row sinks under the thumb that ticked it,
- * and only then does the list regroup — a row that jumped away on touch would
- * leave the next tap over whatever slid up into its place.
+ * How long the rows stay where they are after the last tick. Whoever has three
+ * things from one shelf in hand ticks them in a row, and each row that left on
+ * its own would push the next one out from under the thumb.
  */
+const HOLD_MS = 1800;
+
+/** How long they then take to leave. Matches the `sink` animation in app.css. */
 const SINK_MS = 300;
+
+/** How often the list looks for what the other phone has ticked meanwhile. */
+const SYNC_MS = 10_000;
+
+/** The colour of a heading. A category the app wasn't shipped with gets the last one. */
+const AISLES: Record<string, string> = {
+  "Obst & Gemüse": "produce",
+  Kühlregal: "chilled",
+  Vorrat: "pantry",
+};
 
 /** In the cart, at home or in Bring — either way not to be got from here any more. */
 function isDone(line: ShoppingLine): boolean {
@@ -58,96 +75,182 @@ type Picker = { lists: BringList[]; selected: string | null } | "loading";
  */
 function split(
   groups: ShoppingGroup[],
-  sinking: ReadonlySet<number>,
+  /** Rows that were open a moment ago and keep their place for now. */
+  kept: ReadonlySet<number>,
 ): [ShoppingGroup[], ShoppingGroup[]] {
   const open: ShoppingGroup[] = [];
   const done: ShoppingGroup[] = [];
   for (const group of groups) {
-    // A row being ticked right now stays open until its animation is over.
-    const stillOpen = group.lines.filter((line) => !isDone(line) || sinking.has(line.id));
-    const finished = group.lines.filter((line) => isDone(line) && !sinking.has(line.id));
+    const stillOpen = group.lines.filter((line) => !isDone(line) || kept.has(line.id));
+    const finished = group.lines.filter((line) => isDone(line) && !kept.has(line.id));
     if (stillOpen.length > 0) open.push({ ...group, lines: stillOpen });
     if (finished.length > 0) done.push({ ...group, lines: finished });
   }
   return [open, done];
 }
 
-/** The set without one id, or the same set when it wasn't in it. */
-function without(ids: ReadonlySet<number>, id: number): ReadonlySet<number> {
-  if (!ids.has(id)) return ids;
-  const next = new Set(ids);
-  next.delete(id);
-  return next;
+/** The list with one line changed, ahead of the server's word for it. */
+function withLine(list: ShoppingList, id: number, patch: Partial<ShoppingLine>): ShoppingList {
+  return {
+    groups: list.groups.map((group) => ({
+      ...group,
+      lines: group.lines.map((line) => (line.id === id ? { ...line, ...patch } : line)),
+    })),
+  };
 }
 
 export function ShoppingPage(props: {
-  list: ShoppingList | null;
+  /** undefined = not read yet, null = there is no plan to shop for. */
+  list: ShoppingList | null | undefined;
+  /** Shows a change ahead of the server's word for it. */
   onList: (list: ShoppingList) => void;
+  /** Every write and every look at the server goes through this. */
+  sync: ListSync;
   /** The way through the store — the categories a line can be filed into. */
   categories: string[];
   /** Opens the ingredients that never go on the list. */
   onNeverBuy: () => void;
   /** Opens what goes on the list every week („Jede Woche"). */
   onWeekly: () => void;
-  onToast: (text: string) => void;
+  /** The entry being typed. It lives in App, so a look into the plan keeps it. */
+  text: string;
+  onText: (text: string | ((now: string) => string)) => void;
+  /** On its way to Bring: the button waits, and what is on the list is settled. */
+  sending: boolean;
+  onSending: (sending: boolean) => void;
+  /** Names of known ingredients, offered while something is typed in. */
+  known: string[];
+  onToast: (text: string, undo?: () => void) => void;
 }) {
-  const { list, onList, categories, onNeverBuy, onWeekly, onToast } = props;
+  const { list, onList, sync, categories, onNeverBuy, onWeekly, known, onToast } = props;
+  const { text, onText: setText, sending, onSending: setSending } = props;
   // The row whose ⋯ menu is open. One at a time: it covers the list.
   const [menu, setMenu] = useState<OpenMenu | null>(null);
-  const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  // The rows just ticked, still sinking towards the done half. A set, not one
-  // id: two rows ticked in quick succession both get to sink.
-  const [sinking, setSinking] = useState<ReadonlySet<number>>(() => new Set());
   const [picker, setPicker] = useState<Picker | null>(null);
-  // A send in flight: the button waits, so a second tap doesn't send it twice.
-  const [sending, setSending] = useState(false);
 
-  // Opening the area reads the list: while this phone was on another tab, the
-  // second one shopping along has ticked things off. Once per visit is enough —
-  // every write below answers with the whole list again.
+  // The second phone shopping along ticks things off too, so the list is read
+  // on opening, whenever the app comes back to the front, and every few seconds
+  // in between.
+  const [stale, setStale] = useState(false);
   useEffect(() => {
-    api
-      .shopping()
-      .then((fresh) => fresh && onList(fresh))
-      .catch(() => setError("Die Liste kam nicht frisch vom Server."));
-  }, []);
+    let gone = false;
+    const look = () => {
+      if (document.hidden) return;
+      sync.sync().then(
+        () => !gone && setStale(false),
+        () => !gone && setStale(true),
+      );
+    };
+    look();
+    const timer = setInterval(look, SYNC_MS);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      gone = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [sync]);
 
-  /** Every write answers with the whole list, so this is the only state update. */
-  const write = async (fn: () => Promise<ShoppingList>) => {
-    setError(null);
-    try {
-      onList(await fn());
-    } catch (err) {
-      setError(`Das kam nicht durch: ${message(err)}`);
-    }
+  // Rows only change halves when things have calmed down, whoever ticked them:
+  // what was open on the last look stays among the open ones until then.
+  const kept = useRef<Set<number>>(new Set());
+  const [sinking, setSinking] = useState(false);
+  const [, regroup] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!list) return;
+    const lines = list.groups.flatMap((group) => group.lines);
+    for (const line of lines) if (!isDone(line)) kept.current.add(line.id);
+    setSinking(false);
+    if (!lines.some((line) => isDone(line) && kept.current.has(line.id))) return;
+
+    let timer = setTimeout(() => {
+      setSinking(true);
+      timer = setTimeout(() => {
+        moveFocusOn();
+        kept.current = new Set(lines.filter((line) => !isDone(line)).map((line) => line.id));
+        setSinking(false);
+        regroup();
+      }, SINK_MS);
+    }, HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [list]);
+
+  const change = (line: ShoppingLine, state: { checked?: boolean; struck?: boolean }) => {
+    // What is on its way to Bring is settled; a tick now would buy it twice.
+    if (!list || sending) return Promise.resolve(false);
+    onList(withLine(list, line.id, state));
+    return sync.write(line.id, () => api.setLine(line.id, state));
   };
 
-  /**
-   * Ticking, with the row sinking out of the open half first. The write goes off
-   * at once — the second phone in the store shouldn't wait for an animation —
-   * while the row is held in place until it has sunk.
-   */
-  const tick = (line: ShoppingLine) => {
-    const next = !line.checked;
-    if (next) {
-      setSinking((ids) => new Set(ids).add(line.id));
-      setTimeout(() => setSinking((ids) => without(ids, line.id)), SINK_MS);
-    } else {
-      // Un-ticking is a correction, and it goes the other way: the row belongs
-      // back up top right away.
-      setSinking((ids) => without(ids, line.id));
-    }
-    void write(() => api.setLine(line.id, { checked: next }));
+  /** Shows at once: reception between the shelves is poor. */
+  const tick = (line: ShoppingLine) => void change(line, { checked: !line.checked });
+
+  const strike = (line: ShoppingLine) => {
+    void change(line, { struck: !line.struck }).then((ok) => {
+      if (!ok || line.struck) return;
+      onToast(`„${line.name}“ ist daheim`, () => {
+        void sync.write(line.id, () => api.setLine(line.id, { struck: false }));
+      });
+    });
+  };
+
+  const add = async () => {
+    const wanted = text.trim();
+    const twin = list?.groups
+      .flatMap((group) => group.lines)
+      .find((line) => isManual(line) && !isDone(line) && line.name.toLowerCase() === wanted.toLowerCase());
+    if (!wanted || sending) return;
+    setText("");
+    if (twin) return onToast(`„${twin.name}“ steht schon auf der Liste`);
+    const ok = await sync.write("add", () => api.addLine(wanted));
+    // Back into the field for another try, unless something new stands there.
+    if (!ok) setText((now) => now || wanted);
+  };
+
+  /** Deletes a typed entry; the undo writes it anew, with its tick. */
+  const remove = async (line: ShoppingLine) => {
+    if (!(await sync.write(line.id, () => api.removeLine(line.id)))) return;
+    const again = async () => {
+      const fresh = await api.addLine(line.name);
+      if (!line.checked && !line.struck) return fresh;
+      const id = Math.max(
+        ...fresh.groups.flatMap((g) => g.lines).filter(isManual).map((each) => each.id),
+      );
+      return api.setLine(id, { checked: line.checked, struck: line.struck });
+    };
+    // One that went to Bring would come back as still to be sent there.
+    onToast(`„${line.name}“ gelöscht`, line.sent ? undefined : () => void sync.write("add", again));
+  };
+
+  const neverBuy = async (line: ShoppingLine) => {
+    const never = (on: boolean) =>
+      sync.write(line.id, async () => {
+        await api.setNeverBuy(line.ingredientId!, on);
+        return api.shopping();
+      });
+    if (!(await never(true))) return;
+    onToast(`„${line.name}“ wird nie mehr eingekauft`, () => void never(false));
+  };
+
+  // Only the last question for the lists may open the choice, and not once the
+  // user has moved on: an answer out of Home Assistant can take its time.
+  const asked = useRef(0);
+  const closePicker = () => {
+    asked.current += 1;
+    setPicker(null);
   };
 
   /** Opens the choice of Bring lists, as HA knows them right now. */
   const chooseList = async () => {
     setError(null);
     setPicker("loading");
+    const at = ++asked.current;
     try {
-      setPicker(await api.bringLists());
+      const lists = await api.bringLists();
+      if (asked.current === at) setPicker(lists);
     } catch (err) {
+      if (asked.current !== at) return;
       setPicker(null);
       setError(`Die Bring-Listen kamen nicht: ${message(err)}`);
     }
@@ -157,29 +260,51 @@ export function ShoppingPage(props: {
   const sendToBring = async (listId?: string) => {
     setError(null);
     setSending(true);
-    try {
-      const out = await api.sendToBring(listId);
-      if (out.shopping) onList(out.shopping);
-      onToast(out.sent === 1 ? "1 Artikel ist in Bring" : `${out.sent} Artikel sind in Bring`);
-    } catch (err) {
-      if (err instanceof BringListMissing) {
-        void chooseList();
-      } else {
-        setError(`Nach Bring ging es nicht: ${message(err)}`);
+    const at = ++asked.current;
+    let sent = 0;
+    let problem: unknown = null;
+    // After the ticks still under way: what is in the cart isn't sent.
+    await sync.alone(async () => {
+      try {
+        const out = await api.sendToBring(listId);
+        sent = out.sent;
+        return out.shopping;
+      } catch (err) {
+        problem = err;
         // Part of it may have arrived before the error; the list says which.
-        api
-          .shopping()
-          .then((fresh) => fresh && onList(fresh))
-          .catch(() => {});
+        return null;
       }
-    } finally {
-      setSending(false);
+    });
+    setSending(false);
+    if (problem === null) {
+      onToast(sent === 1 ? "1 Artikel ist in Bring" : `${sent} Artikel sind in Bring`);
+    } else if (!(problem instanceof BringListMissing)) {
+      setError(`Nach Bring ging es nicht: ${message(problem)}`);
+    } else if (asked.current === at) {
+      void chooseList();
     }
   };
 
+  const leaveFor = (open: () => void) => () => {
+    closePicker();
+    open();
+  };
+  const links = <ListLinks onWeekly={leaveFor(onWeekly)} onNeverBuy={leaveFor(onNeverBuy)} />;
+
+  if (list === undefined) {
+    return (
+      <div className="page narrow">
+        <h1>Einkauf</h1>
+        <div className="empty">
+          {stale ? "Die Liste ist gerade nicht erreichbar. Sie wird weiter versucht." : "Lädt …"}
+        </div>
+      </div>
+    );
+  }
+
   if (!list) {
     return (
-      <div className="page">
+      <div className="page narrow">
         <h1>Einkauf</h1>
         <div className="empty">
           Für diese Woche steht noch kein Plan. Übernimm zuerst einen Plan — daraus entsteht die
@@ -187,12 +312,7 @@ export function ShoppingPage(props: {
         </div>
         {/* Reachable before the first list too: Wasser can be ruled out
             before it ever turns up, and Bananen wait for the first plan. */}
-        <button className="bar-link history-link" onClick={onWeekly}>
-          Jede Woche ›
-        </button>
-        <button className="bar-link history-link" onClick={onNeverBuy}>
-          Nie einkaufen ›
-        </button>
+        {links}
       </div>
     );
   }
@@ -204,10 +324,10 @@ export function ShoppingPage(props: {
   const inCart = wanted.filter((line) => line.checked).length;
   const inBring = all.filter((line) => line.sent && !line.struck).length;
   const pending = pendingForBring(all);
-  const [open, done] = split(list.groups, sinking);
+  const [open, done] = split(list.groups, kept.current);
 
   return (
-    <div className="page">
+    <div className="page narrow">
       <div className="page-head">
         <h1>Einkauf</h1>
         <span className="count">
@@ -221,7 +341,20 @@ export function ShoppingPage(props: {
         </span>
       </div>
 
-      {error && <div className="banner">{error}</div>}
+      {wanted.length > 0 && (
+        <div
+          className="progress"
+          role="progressbar"
+          aria-label="Im Wagen"
+          aria-valuenow={inCart}
+          aria-valuemax={wanted.length}
+        >
+          <i style={{ width: `${(inCart / wanted.length) * 100}%` }} />
+        </div>
+      )}
+
+      {error && <Banner>{error}</Banner>}
+      {stale && <Banner>Kein Kontakt zum Server. Das ist der letzte bekannte Stand.</Banner>}
 
       {/* At the top: the list is gone through from here downwards, striking
           what is at home, and the tap that sends the rest is wanted right
@@ -249,7 +382,7 @@ export function ShoppingPage(props: {
 
       {open.length === 0 && done.length > 0 && (
         <div className="empty">
-          {inBring > 0 ? "Alles übrige ist in Bring." : "Alles erledigt — der Wagen ist voll."}
+          {inBring > 0 ? "Alles Übrige ist in Bring." : "Alles erledigt, der Wagen ist voll."}
         </div>
       )}
 
@@ -260,19 +393,25 @@ export function ShoppingPage(props: {
         className="shop-add"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!text.trim()) return;
-          setText("");
-          void write(() => api.addLine(text));
+          void add();
         }}
       >
         <input
           className="search"
           value={text}
           placeholder="Noch etwas? z. B. Klopapier"
+          aria-label="Eintrag hinzufügen"
+          enterKeyHint="done"
+          list="known-ingredients"
           onChange={(e) => setText(e.target.value)}
         />
-        <button className="primary" disabled={!text.trim()}>
-          Hinzufügen
+        {/* Only from the second letter on: before that it is a list of
+            everything. A known name also finds its shelf by itself. */}
+        <datalist id="known-ingredients">
+          {text.trim().length > 1 && known.map((name) => <option key={name} value={name} />)}
+        </datalist>
+        <button className="primary" disabled={!text.trim()} aria-label="Hinzufügen">
+          <Icon name="plus" />
         </button>
       </form>
 
@@ -285,7 +424,7 @@ export function ShoppingPage(props: {
             <Group
               key={group.category}
               group={group}
-              sinking={sinking}
+              sinking={false}
               onTick={tick}
               onMenu={setMenu}
             />
@@ -300,23 +439,21 @@ export function ShoppingPage(props: {
           onClose={() => setMenu(null)}
           onStrike={() => {
             setMenu(null);
-            void write(() => api.setLine(menu.line.id, { struck: !menu.line.struck }));
+            strike(menu.line);
           }}
           onRemove={() => {
             setMenu(null);
-            void write(() => api.removeLine(menu.line.id));
+            void remove(menu.line);
           }}
           onCategory={(category) => {
             setMenu(null);
-            void write(() => api.setCategory(menu.line.ingredientId!, category));
+            void sync.write(menu.line.id, () =>
+              api.setCategory(menu.line.ingredientId!, category),
+            );
           }}
           onNeverBuy={() => {
             setMenu(null);
-            void write(async () => {
-              await api.setNeverBuy(menu.line.ingredientId!, true);
-              // The list is there — the line was just on it.
-              return (await api.shopping())!;
-            });
+            void neverBuy(menu.line);
           }}
         />
       )}
@@ -324,7 +461,7 @@ export function ShoppingPage(props: {
       {picker && (
         <BringPicker
           picker={picker}
-          onClose={() => setPicker(null)}
+          onClose={closePicker}
           onPick={(id) => {
             setPicker(null);
             void sendToBring(id);
@@ -334,11 +471,20 @@ export function ShoppingPage(props: {
 
       {/* At the very end, out of the way of the shopping: both are looked at
           rarely, and the ⋯ menu of a line is the quick way to never buy. */}
-      <button className="bar-link history-link" onClick={onWeekly}>
-        Jede Woche ›
+      {links}
+    </div>
+  );
+}
+
+/** The two standing lists behind this one. */
+function ListLinks(props: { onWeekly: () => void; onNeverBuy: () => void }) {
+  return (
+    <div className="list-links">
+      <button className="bar-link more-link" onClick={props.onWeekly}>
+        Jede Woche <Icon name="chevron" size={18} />
       </button>
-      <button className="bar-link history-link" onClick={onNeverBuy}>
-        Nie einkaufen ›
+      <button className="bar-link more-link" onClick={props.onNeverBuy}>
+        Nie einkaufen <Icon name="chevron" size={18} />
       </button>
     </div>
   );
@@ -347,39 +493,45 @@ export function ShoppingPage(props: {
 /** One heading with its rows. The same markup in both halves of the list. */
 function Group(props: {
   group: ShoppingGroup;
-  /** The row on its way down, which keeps its place until it has sunk. */
-  sinking: ReadonlySet<number>;
+  /** The done rows are on their way out of this half. */
+  sinking: boolean;
   onTick: (line: ShoppingLine) => void;
   onMenu: (menu: OpenMenu) => void;
 }) {
   const { group, sinking, onTick, onMenu } = props;
   return (
     <section className="shop-group">
-      <h2 className="shop-head">{group.category}</h2>
+      <h2 className={`shop-head aisle-${AISLES[group.category] ?? "other"}`}>{group.category}</h2>
       {group.lines.map((line) => (
-        <div className={rowClass(line, sinking.has(line.id))} key={line.id}>
+        <div className={rowClass(line, sinking && isDone(line))} key={line.id}>
           {/* The whole row ticks, not a small checkbox — one hand, in a store,
               with the other hand on the cart. A struck line isn't bought, so it
               takes no tick; the ⋯ menu takes it back. */}
-          <button className="shop-tap" disabled={line.struck} onClick={() => onTick(line)}>
-            <span className="shop-box" aria-hidden>
-              {line.checked ? "✓" : ""}
+          <button
+            className="shop-tap"
+            aria-pressed={line.checked}
+            disabled={line.struck}
+            onClick={() => onTick(line)}
+          >
+            <span className="shop-box">{line.checked && <Icon name="check" size={18} />}</span>
+            <span className="shop-text">
+              <span className="shop-name">{line.name}</span>
+              {line.struck && <span className="shop-tag">haben wir</span>}
+              {line.sent && !line.struck && <span className="shop-tag">in Bring</span>}
             </span>
             {line.amount !== null && (
               <span className="shop-amount">
-                {line.count}× {line.amount} {line.unit}
+                {line.count > 1 && `${line.count}× `}
+                {formatAmount(line.amount)} {line.unit}
               </span>
             )}
-            <span className="shop-name">{line.name}</span>
-            {line.struck && <span className="shop-tag">haben wir</span>}
-            {line.sent && !line.struck && <span className="shop-tag">in Bring</span>}
           </button>
           <button
             className="shop-more"
             onClick={() => onMenu({ line, category: group.category })}
-            aria-label="Mehr"
+            aria-label={`Mehr zu ${line.name}`}
           >
-            ⋯
+            <Icon name="more" />
           </button>
         </div>
       ))}
@@ -405,62 +557,60 @@ function LineMenu(props: {
   const { open, categories, onClose, onStrike, onRemove, onCategory, onNeverBuy } = props;
   const { line, category } = open;
   return (
-    <div className="sheet-back" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <b>{line.name}</b>
+    <Sheet title={line.name} onClose={onClose}>
 
-        {isManual(line) ? (
-          <div className="hint">Von Hand eingetragen.</div>
-        ) : (
-          <div className="hint">aus: {line.sources.join(", ")}</div>
-        )}
+      {isManual(line) ? (
+        <div className="hint">Von Hand eingetragen.</div>
+      ) : (
+        <div className="hint">aus: {line.sources.join(", ")}</div>
+      )}
 
-        <button className="sheet-item" onClick={onStrike}>
-          {line.struck ? "Doch kaufen" : "Haben wir noch daheim"}
+      <button className="sheet-item" onClick={onStrike}>
+        {line.struck ? "Doch kaufen" : "Haben wir noch daheim"}
+      </button>
+
+      {/* "Haben wir daheim" for good: this week and every week after, in
+          every recipe. Taken back on the "Nie einkaufen" page at the end of
+          the list. A free-text entry is always wanted, so it has none. */}
+      {!isManual(line) && (
+        <button className="sheet-item" onClick={onNeverBuy}>
+          Nie einkaufen
         </button>
+      )}
 
-        {/* "Haben wir daheim" for good: this week and every week after, in
-            every recipe. Taken back on the "Nie einkaufen" page at the end of
-            the list. A free-text entry is always wanted, so it has none. */}
-        {!isManual(line) && (
-          <button className="sheet-item" onClick={onNeverBuy}>
-            Nie einkaufen
-          </button>
-        )}
+      {/* The wrong shelf is noticed here, in front of it, so it is corrected
+          here: one tap and the line stands under the right heading — this
+          week and every week after. A free-text entry has no ingredient to
+          file, so it has no categories either. */}
+      {!isManual(line) && (
+        <>
+          <h3 className="sheet-label">Regal im Laden</h3>
+          <div className="chips">
+            {categories.map((name) => (
+              <button
+                key={name}
+                className={name === category ? "on" : ""}
+                aria-pressed={name === category}
+                onClick={() => onCategory(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
-        {/* The wrong shelf is noticed here, in front of it, so it is corrected
-            here: one tap and the line stands under the right heading — this
-            week and every week after. A free-text entry has no ingredient to
-            file, so it has no categories either. */}
-        {!isManual(line) && (
-          <>
-            <div className="hint">Regal im Laden</div>
-            <div className="chips">
-              {categories.map((name) => (
-                <button
-                  key={name}
-                  className={name === category ? "on" : ""}
-                  onClick={() => onCategory(name)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
-        {/* Only what was typed in can go; a dish's ingredient is struck instead. */}
-        {isManual(line) && (
-          <button className="sheet-item danger" onClick={onRemove}>
-            Eintrag löschen
-          </button>
-        )}
-
-        <button className="bar-link" onClick={onClose}>
-          Zurück
+      {/* Only what was typed in can go; a dish's ingredient is struck instead. */}
+      {isManual(line) && (
+        <button className="sheet-item danger" onClick={onRemove}>
+          Eintrag löschen
         </button>
-      </div>
-    </div>
+      )}
+
+      <button className="bar-link" onClick={onClose}>
+        Zurück
+      </button>
+    </Sheet>
   );
 }
 
@@ -476,24 +626,21 @@ function BringPicker(props: {
 }) {
   const { picker, onClose, onPick } = props;
   return (
-    <div className="sheet-back" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <b>In welche Bring-Liste?</b>
-        {picker === "loading" ? (
-          <div className="hint">Frage Home Assistant …</div>
-        ) : (
-          picker.lists.map((list) => (
-            <button key={list.id} className="sheet-item" onClick={() => onPick(list.id)}>
-              {list.name}
-              {list.id === picker.selected && " ✓"}
-            </button>
-          ))
-        )}
-        <button className="bar-link" onClick={onClose}>
-          Zurück
-        </button>
-      </div>
-    </div>
+    <Sheet title="In welche Bring-Liste?" onClose={onClose}>
+      {picker === "loading" ? (
+        <div className="hint">Frage Home Assistant …</div>
+      ) : (
+        picker.lists.map((list) => (
+          <button key={list.id} className="sheet-item" onClick={() => onPick(list.id)}>
+            {list.name}
+            {list.id === picker.selected && <Icon name="check" />}
+          </button>
+        ))
+      )}
+      <button className="bar-link" onClick={onClose}>
+        Zurück
+      </button>
+    </Sheet>
   );
 }
 
@@ -515,4 +662,18 @@ function rowClass(line: ShoppingLine, sinking: boolean): string {
  */
 function isManual(line: ShoppingLine): boolean {
   return line.ingredientId === null;
+}
+
+/**
+ * For whoever ticks with the keyboard: the row about to leave takes the focus
+ * with it, so it goes on to the next open one first.
+ */
+function moveFocusOn(): void {
+  const at = document.activeElement;
+  if (!at?.matches('.shop-tap[aria-pressed="true"]')) return;
+  const rows = [...document.querySelectorAll<HTMLElement>(".shop-tap")];
+  rows
+    .slice(rows.indexOf(at as HTMLElement))
+    .find((row) => row.getAttribute("aria-pressed") === "false")
+    ?.focus({ preventScroll: true });
 }

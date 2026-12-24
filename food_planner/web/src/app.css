@@ -1,62 +1,104 @@
-/* Colors live in variables so the app doesn't stick out as a bright surface
+/* „Markt": every dish wears the colour of its main ingredient, and everything
+   around the dishes stays plain so that they can. One typeface, one green for
+   what can be done, round handles, no shadows.
+
+   Colors live in variables so the app doesn't stick out as a bright surface
    inside a dark Home Assistant. Switching happens via the device's system
    setting — Home Assistant doesn't pass its own theme on to the ingress
    window. */
 :root {
-  --bg: #f4f5f7;
+  color-scheme: light dark;
+  --bg: #f7faf5;
   --surface: #ffffff;
-  --text: #1c1c1c;
-  --muted: #6b7280;
-  --border: #d1d5db;
-  --border-soft: #e5e7eb;
-  --accent: #0f766e;
+  --sheet: #f7faf5;
+  --text: #16261c;
+  --muted: #56675b;
+  --border: #c2cfc5;
+  --border-soft: #e2eae2;
+  /* The empty tick box, which is a control and has to be seen as one. */
+  --box: #7b8f80;
+  --accent: #1d5c38;
   --accent-text: #ffffff;
-  --accent-soft: #e6f4f1;
-  --chip: #f3f4f6;
-  --danger: #b91c1c;
-  --danger-bg: #fef2f2;
-  --danger-border: #fecaca;
-  --ok-bg: #dcfce7;
-  --ok-fg: #166534;
-  --warn-bg: #fef9c3;
-  --warn-fg: #854d0e;
-  --bad-bg: #fee2e2;
-  --bad-fg: #991b1b;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --accent-soft: #dcebdd;
+  --chip: #e9f0e8;
+  --danger: #b3261e;
+  --danger-bg: #fdf0ee;
+  --danger-border: #f3c9c4;
   /* The season's own colour, apart from the accent: a season is a fact about
      the shop, not something the app is offering (WF-007). */
-  --season: #b45309;
-  --season-bg: #fef3c7;
-  --season-border: #fcd34d;
+  --season: #8f4a06;
+  --season-bg: #ffe9bd;
+  /* On the coloured tiles, which are light in the dark theme as well. */
+  --ink: #22190c;
+  --ink-soft: #4f4436;
+  --tab-bar: 64px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111214;
-    --surface: #1c1e21;
-    --text: #e8eaed;
-    --muted: #9aa0a6;
-    --border: #3c4043;
-    --border-soft: #2a2d31;
-    --accent: #4db6ac;
-    --accent-text: #04201d;
-    --accent-soft: #12312e;
-    --chip: #2a2d31;
-    --danger: #f28b82;
-    --danger-bg: #2a1b1b;
-    --danger-border: #5c2b2b;
-    --ok-bg: #16351f;
-    --ok-fg: #81c995;
-    --warn-bg: #3a3113;
-    --warn-fg: #fdd663;
-    --bad-bg: #3a1c1c;
-    --bad-fg: #f28b82;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --season: #fbbf24;
-    --season-bg: #3a2f13;
-    --season-border: #6b4f16;
+    --bg: #101812;
+    --surface: #1a241c;
+    /* A sheet has to stand out from the darkened page behind it. */
+    --sheet: #1a241c;
+    --text: #eaf3ea;
+    --muted: #a5b5a8;
+    --border: #435246;
+    --border-soft: #29352b;
+    --box: #74897a;
+    --accent: #a9d98c;
+    --accent-text: #12260f;
+    --accent-soft: #24391f;
+    --chip: #263029;
+    --danger: #f5a49b;
+    --danger-bg: #2f1b19;
+    --danger-border: #5f302b;
+    --season: #f6c667;
+    --season-bg: #3a2c10;
   }
 }
+
+/* ---- The tones, one per motif (Motif.tsx) ---- */
+
+[class*="tone-"] { background: var(--tone); color: var(--ink); }
+.tone-apple { --tone: #f8d2c2; }
+.tone-apricot { --tone: #ffdca8; }
+.tone-asparagus { --tone: #e2efc6; }
+.tone-avocado { --tone: #c9e2c0; }
+.tone-banana { --tone: #c7e3ee; }
+.tone-beet { --tone: #f5c3d8; }
+.tone-bread { --tone: #f0dcbc; }
+.tone-broccoli { --tone: #d2e9d3; }
+.tone-cabbage { --tone: #d3e8b4; }
+.tone-carrot { --tone: #cfe9d6; }
+.tone-cheese { --tone: #ffe08a; }
+.tone-cherry { --tone: #f9d0d5; }
+.tone-chicken { --tone: #f9deb0; }
+.tone-corn { --tone: #c9e4c5; }
+.tone-egg { --tone: #ffd65c; }
+.tone-eggplant { --tone: #dccdec; }
+.tone-fish { --tone: #b4dcec; }
+.tone-leaf { --tone: #2a7046; --ink: #ffffff; --ink-soft: #e0efe4; }
+.tone-lentil { --tone: #f6cfa8; }
+.tone-meat { --tone: #f3cbb9; }
+.tone-mushroom { --tone: #e8d4b9; }
+.tone-onion { --tone: #dbe8c6; }
+.tone-pasta { --tone: #c4dcec; }
+.tone-pepper { --tone: #ffc9b3; }
+.tone-pizza { --tone: #d3e6c0; }
+.tone-plate { --tone: #cfdcd8; }
+.tone-plum { --tone: #d8cff0; }
+.tone-porridge { --tone: #f9d2d3; }
+.tone-potato { --tone: #eedcac; }
+.tone-pumpkin { --tone: #ffcd98; }
+.tone-rice { --tone: #f7d9c4; }
+.tone-sausage { --tone: #f9e0a6; }
+.tone-shrimp { --tone: #bfe5df; }
+.tone-soup { --tone: #d0e8dc; }
+.tone-strawberry { --tone: #ffd9c9; }
+.tone-tomato { --tone: #ffc4b3; }
+.tone-zucchini { --tone: #f3eab0; }
+
+/* ---- Ground ---- */
 
 * {
   box-sizing: border-box;
@@ -71,9 +113,11 @@ body,
 }
 
 body {
-  font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Gabarito Variable", -apple-system, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
 }
 
 button {
@@ -82,12 +126,58 @@ button {
   color: inherit;
 }
 
+button:disabled {
+  cursor: default;
+}
+
 input,
 textarea,
 select {
   font: inherit;
+  /* Below 16 px iOS zooms into the page on focus. */
+  font-size: max(16px, 1rem);
   color: var(--text);
   background: var(--surface);
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Takes the focus when a page replaces another one, which is a place for the
+   keyboard to go on from and nothing to press. */
+h1:focus {
+  outline: 0;
+}
+
+h1 {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+h2 {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+.icon {
+  flex: none;
+}
+
+.motif {
+  display: block;
 }
 
 /* ---- Shell ---- */
@@ -107,16 +197,19 @@ select {
 }
 
 .page {
-  padding: 16px 16px 24px;
+  padding: 20px 16px 32px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .page-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-height: 46px;
 }
 
 .head-actions {
@@ -125,16 +218,14 @@ select {
   gap: 6px;
 }
 
-h1 {
-  font-size: 21px;
-}
-
 .shell-tabs {
   flex: none;
   display: flex;
+  gap: 4px;
+  min-height: var(--tab-bar);
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   background: var(--surface);
   border-top: 1px solid var(--border-soft);
-  padding-bottom: env(safe-area-inset-bottom);
   z-index: 5;
 }
 
@@ -142,68 +233,161 @@ h1 {
   flex: 1;
   border: 0;
   background: none;
-  padding: 8px 0 10px;
+  border-radius: 16px;
+  padding: 6px 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 2px;
-  font-size: 18px;
   color: var(--muted);
-}
-
-.shell-tabs button span:last-child {
-  font-size: 11px;
+  font-size: 0.8125rem;
 }
 
 .shell-tabs button.on {
-  color: var(--accent);
-  font-weight: 600;
+  background: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Something in that area is waiting to be looked at. In the season's colour,
    because so far that is the only thing that ever asks. */
 .dot {
   display: inline-block;
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   margin-left: 4px;
   vertical-align: middle;
   border-radius: 50%;
   background: var(--season);
 }
 
-/* ---- List ---- */
+.shell-tabs[inert] {
+  opacity: 0.5;
+}
+
+.shell-tabs button.on .dot {
+  background: currentcolor;
+}
+
+/* ---- Handles ---- */
 
 .primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
   border: 0;
+  border-radius: 99px;
+  padding: 8px 20px;
   background: var(--accent);
   color: var(--accent-text);
-  border-radius: 10px;
-  padding: 9px 14px;
-  font-size: 14.5px;
+  font-size: 1rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.primary:disabled {
+  opacity: 0.5;
+}
+
+.generate {
+  width: 100%;
+  min-height: 54px;
+  font-size: 1.125rem;
+}
+
+/* A word that can be tapped: the quiet way to something, at any height. */
+.bar-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 0 6px;
+  font-size: 1rem;
   font-weight: 600;
 }
 
+.bar-link:disabled {
+  opacity: 0.5;
+}
+
+.more-link {
+  align-self: center;
+}
+
+.list-links {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+/* One more of something, below what is there already. */
+.add {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 2px solid var(--border);
+  border-radius: 99px;
+  background: none;
+  padding: 6px 16px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.add:disabled {
+  opacity: 0.5;
+}
+
+/* Big enough for a thumb (44 px), white on whatever tone lies beneath. */
+.round {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffffeb;
+  color: #16261c;
+}
+
+.round:disabled {
+  opacity: 0.5;
+}
+
 .search {
+  width: 100%;
+  min-height: 48px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 11px 12px;
-  font-size: 15px;
+  border-radius: 99px;
+  padding: 8px 18px;
+  appearance: none;
 }
 
 .chips {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
 }
 
 .chips button {
+  min-height: 44px;
   border: 1px solid var(--border);
+  border-radius: 99px;
   background: var(--surface);
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 13px;
   color: var(--muted);
+  padding: 5px 12px;
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
 .chips button.on {
@@ -213,25 +397,352 @@ h1 {
 }
 
 .count {
-  font-size: 12.5px;
   color: var(--muted);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Whatever is typed in can be one endless word, and none of these places may
+   grow with it. */
+.hint,
+.empty,
+.banner,
+.sheet-title,
+.unit-name,
+.history-row > span,
+.amounts li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  border-radius: 20px;
+  background: var(--chip);
+  color: var(--muted);
+  padding: 28px 20px;
+  font-size: 1rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.empty-detail {
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.banner {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  border-radius: 14px;
+  padding: 11px 14px;
+  font-size: 0.9375rem;
+}
+
+.banner ul {
+  list-style: disc;
+  margin: 4px 0 0 18px;
+}
+
+.toast {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 14px);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 50px;
+  border-radius: 16px;
+  background: var(--text);
+  color: var(--bg);
+  padding: 4px 8px 4px 18px;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+/* Over a sheet the lower half is where its buttons are. */
+.shell:has(.sheet-back) .toast {
+  top: 14px;
+  bottom: auto;
+}
+
+/* On the draft the apply button keeps the lower edge. */
+.shell:has(.apply) .toast {
+  bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 112px);
+}
+
+/* What the toast lies on can be scrolled out from under it. */
+.shell:has(.toast) :is(.page, .editor-body) {
+  padding-bottom: 110px;
+}
+
+.toast button {
+  flex: none;
+  min-height: 44px;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  padding: 0 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- Dishes: the tile ---- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tiles {
+  display: grid;
+  gap: 10px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 104px;
+  border-radius: 20px;
+  padding: 14px 112px 14px 16px;
+  overflow: hidden;
+}
+
+.tile > .motif {
+  position: absolute;
+  right: -4px;
+  bottom: -14px;
+  width: 112px;
+  height: 112px;
+  transform: rotate(-8deg);
+}
+
+.tile h3 {
+  max-width: 100%;
+  line-height: 1.15;
+}
+
+.tile-name {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 1.3125rem;
+  font-weight: 700;
+  line-height: inherit;
+  text-align: left;
+  text-wrap: balance;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+/* The name is the button, the whole tile is where it can be tapped. */
+.tile-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.tile-name:focus-visible {
+  outline: 0;
+}
+
+/* The accent would drown in most of the tones. */
+[class*="tone-"] :focus-visible {
+  outline-color: var(--ink);
+}
+
+.tile-name:focus-visible::after {
+  border-radius: 20px;
+  outline: 3px solid var(--ink);
+  outline-offset: -5px;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  margin-top: 2px;
+}
+
+.meta strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+[class*="tone-"] > .meta {
+  color: var(--ink-soft);
+}
+
+[class*="tone-"] > .meta strong {
+  color: var(--ink);
+}
+
+/* A small white disc in a corner that is big enough to hit. */
+.tile-link {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  width: 52px;
+  height: 52px;
+  border: 0;
+  background: none;
+  padding: 9px;
+  color: #16261c;
+}
+
+.tile-link .icon {
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-radius: 50%;
+  background: #ffffffeb;
+}
+
+.tile-link:focus-visible {
+  outline-offset: -6px;
+  border-radius: 20px;
+}
+
+.tile-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tile-note {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+/* Eaten: still there to look up, no longer asking for attention. */
+.tile.is-done {
+  min-height: 76px;
+}
+
+.tile.is-done > .motif {
+  opacity: 0.35;
+  filter: saturate(0.4);
+}
+
+.tile.is-done {
+  background: color-mix(in srgb, var(--tone) 35%, var(--bg));
+  --ink: var(--text);
+  --ink-soft: var(--text);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 99px;
+  padding: 2px 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.8438rem;
+  font-weight: 500;
+}
+
+/* Off right now: still named, because a name nobody can read explains nothing. */
+.badge.off {
+  background: var(--chip);
+  color: var(--muted);
+}
+
+.tile .badge {
+  background: #ffffffc4;
+  color: #22190c;
+}
+
+.tile .badge.off {
+  background: none;
+  box-shadow: inset 0 0 0 1px currentcolor;
+  color: var(--ink-soft);
+}
+
+/* Light tiles in a dark room are a lamp. The ones of the dark theme are dimmed
+   rather than recoloured, so a dish keeps its colour day and night. */
+@media (prefers-color-scheme: dark) {
+  .tile:not(.is-done),
+  .swatch,
+  .sheet-head,
+  .shop-head {
+    filter: brightness(0.88);
+  }
+}
+
+/* ---- Dishes: the row ---- */
+
+.swatch {
+  flex: none;
+  display: block;
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  padding: 8px;
+}
+
+.swatch .motif {
+  width: 100%;
+  height: 100%;
+}
+
+.recipe-list {
+  display: grid;
+  gap: 4px 32px;
 }
 
 .recipe-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   width: 100%;
-  text-align: left;
-  background: var(--surface);
+  min-width: 0;
   border: 0;
-  border-radius: 12px;
-  padding: 12px 14px;
-  box-shadow: var(--shadow);
+  border-radius: 20px;
+  background: none;
+  padding: 7px 4px 7px 0;
+  text-align: left;
+}
+
+.recipe-row > .icon {
+  color: var(--muted);
 }
 
 .recipe-row.fresh {
-  box-shadow: 0 0 0 2px var(--accent);
+  background: var(--accent-soft);
+  padding-left: 8px;
 }
 
 .recipe-main {
@@ -239,364 +750,332 @@ h1 {
   min-width: 0;
 }
 
-.recipe-main b {
-  font-size: 15.5px;
+.recipe-main > * {
+  display: block;
 }
 
-.badges {
+.recipe-main > .badges {
   display: flex;
-  gap: 5px;
-  margin-top: 7px;
-  flex-wrap: wrap;
 }
 
-.badge {
-  font-size: 11.5px;
-  border-radius: 6px;
-  padding: 2px 7px;
-  background: var(--chip);
+.portions {
+  white-space: nowrap;
+}
+
+.recipe-main b {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+
+.row-note {
   color: var(--muted);
-}
-
-.badge.quick {
-  background: var(--ok-bg);
-  color: var(--ok-fg);
-}
-
-.badge.medium {
-  background: var(--warn-bg);
-  color: var(--warn-fg);
-}
-
-.badge.long {
-  background: var(--bad-bg);
-  color: var(--bad-fg);
-}
-
-/* The season in its own colour, apart from the three of the time categories —
-   it says something about the shop, not about the clock. */
-.badge.season {
-  background: var(--season-bg);
-  color: var(--season);
-}
-
-/* Off right now: still named, because a name nobody can read explains nothing. */
-.badge.season.off {
-  background: var(--chip);
-  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 /* A row of the picker the dice would have passed over. Dimmed and no more —
    the free choice reaches every recipe (SPEC "Manuell ersetzen erreicht weiter
    jedes Rezept"). */
-.recipe-row.out-of-season {
-  opacity: 0.55;
+.recipe-row.out-of-season .swatch {
+  opacity: 0.45;
 }
 
-.chevron {
+.recipe-row.out-of-season b,
+.recipe-row.out-of-season strong {
   color: var(--muted);
-  font-size: 20px;
 }
 
-.empty {
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.list-head select {
+  /* As wide as what is picked, not as the longest option. */
+  field-sizing: content;
+  min-height: 44px;
+  border: 0;
+  background: none;
   color: var(--muted);
-  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.list-head option {
   background: var(--surface);
-  border: 1px dashed var(--border);
-  border-radius: 12px;
-  padding: 22px 16px;
-  text-align: center;
-}
-
-.toast {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: calc(57px + env(safe-area-inset-bottom) + 16px);
-  z-index: 60;
-  background: var(--text);
-  color: var(--bg);
-  border-radius: 10px;
-  padding: 12px 14px;
-  font-size: 13.5px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  color: var(--text);
 }
 
 /* ---- Plan: settings step and draft ---- */
+
+.setup-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.stepper button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.stepper button:disabled {
+  opacity: 0.4;
+}
+
+.stepper b {
+  min-width: 26px;
+  font-size: 1.75rem;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.slots {
+  border-radius: 20px;
+  background: var(--surface);
+  padding: 4px 16px;
+}
 
 /* One main course slot with its two filter chips. */
 .slot {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: var(--surface);
-  border-radius: 12px;
-  padding: 10px 12px;
-  box-shadow: var(--shadow);
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 0;
+}
+
+.slot + .slot {
+  border-top: 1px solid var(--border-soft);
 }
 
 .slot > span {
   flex: none;
-  min-width: 76px;
-  font-size: 13.5px;
-  color: var(--muted);
+  min-width: 72px;
+  font-weight: 600;
 }
 
 .check {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
+  min-height: 52px;
+  border-radius: 20px;
   background: var(--surface);
-  border-radius: 12px;
-  padding: 13px 14px;
-  font-size: 14.5px;
-  box-shadow: var(--shadow);
+  padding: 8px 16px;
+  font-weight: 600;
 }
 
 .check input {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   accent-color: var(--accent);
 }
 
-.generate {
-  width: 100%;
-  margin-top: 6px;
-  padding: 13px;
-  font-size: 15.5px;
-}
-
-.primary:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.draft-card {
-  background: var(--surface);
-  border-radius: 12px;
-  padding: 12px 14px;
-  box-shadow: var(--shadow);
-}
-
-.draft-card b {
-  font-size: 15.5px;
-}
-
-/* The dish on the left, its two handles on the right. */
-.draft-top {
+.draft-more {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.draft-actions {
+/* In reach however long the draft is. */
+.apply {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 -16px -32px;
+  padding: 10px 16px 14px;
+  background: var(--bg);
   display: flex;
-  flex: none;
-  gap: 6px;
-}
-
-/* Big enough for a thumb (44 px), quiet enough not to outshout the dish. */
-.icon-button {
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--chip);
-  font-size: 17px;
-  line-height: 1;
-}
-
-.icon-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* The same handle as a link (the way to the recipe on a plan card): an anchor
-   brings neither the centring nor the text colour of a button. */
-a.icon-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: inherit;
-  text-decoration: none;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+  text-wrap: balance;
 }
 
 /* ---- The weeks before this one (issue 09) ---- */
 
-/* The way into the history: quiet, under the cards, not in the head. */
-.history-link {
-  align-self: center;
-  padding: 10px;
-}
-
-/* What a one-off dish brings onto the list, where a recipe card has its times. */
-.dish-items {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-/* The form of a one-off dish grows with its rows, so it scrolls on the phone
-   rather than pushing its button off the screen. */
-.dish-sheet {
-  max-height: 90%;
-  overflow-y: auto;
-}
-
-/* One past week, in the plan card's clothes — read-only, so no handles but
-   the recipe links. */
 .history-week {
+  border-radius: 20px;
   background: var(--surface);
-  border-radius: 12px;
-  padding: 12px 14px;
-  box-shadow: var(--shadow);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.history-head {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
+  padding: 6px 12px;
 }
 
 .history-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 32px;
+  gap: 12px;
+  min-height: 56px;
 }
 
-.history-name {
-  font-size: 15px;
+.history-row > span:not(.swatch) {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 500;
 }
 
-/* The free choice: as long as the sheet allows, then it scrolls. */
-.pick-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 50vh;
-  overflow-y: auto;
+.history-row .swatch {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  padding: 5px;
+}
+
+.history-row .round {
+  background: var(--chip);
+  color: var(--text);
 }
 
 /* ---- Shopping list ---- */
 
-.shop-group {
+.progress {
+  flex: none;
+  height: 14px;
+  border-radius: 99px;
+  background: var(--border-soft);
+  overflow: hidden;
+}
+
+.progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.3s ease-out;
+}
+
+/* Sending to Bring, above the list: the button, and the choice of list next to it. */
+.bring-bar {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
 /* Sticky per group: the heading stays at the top of the scroll area while its
    own lines pass, then the next one pushes it out — the headings follow the way
-   through the store. Opaque, so lines scroll away behind it and not through it. */
+   through the store. The ring of background keeps lines from showing beside the
+   rounded corners on their way behind it. */
 .shop-head {
   position: sticky;
-  top: 0;
+  top: 6px;
   z-index: 1;
-  background: var(--bg);
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 8px 0 6px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 6px var(--bg);
+  padding: 9px 14px;
+  font-size: 1rem;
+  font-weight: 700;
 }
+
+.aisle-produce { background: #cfe8b6; color: #1d4020; }
+.aisle-chilled { background: #bfe0ef; color: #123c52; }
+.aisle-pantry { background: #ffdf8a; color: #4a3300; }
+.aisle-other { background: #e2d9f1; color: #33254f; }
 
 /* The divider between what is left to get and what is done (issue 08). Not
    sticky: it passes once, unlike the store's headings, and a second sticky
    line would fight the group heading for the same top edge. */
 .shop-done-head {
   margin-top: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-soft);
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  padding-top: 18px;
+  border-top: 2px solid var(--border-soft);
 }
 
 .shop-row {
   display: flex;
   align-items: stretch;
-  background: var(--surface);
-  border-radius: 10px;
-  box-shadow: var(--shadow);
 }
 
-/* The tap area is the row, so it is the button — 48 px tall for a thumb. */
+.shop-row + .shop-row {
+  border-top: 1px solid var(--border-soft);
+}
+
+.shop-head + .shop-row {
+  margin-top: 4px;
+}
+
+/* The tap area is the row, so it is the button — 52 px tall for a thumb. */
 .shop-tap {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 48px;
+  gap: 12px;
+  min-height: 52px;
   border: 0;
   background: none;
-  border-radius: 10px 0 0 10px;
-  padding: 10px 4px 10px 12px;
-  font-size: 15.5px;
+  padding: 6px 4px 6px 12px;
+  font-size: 1.125rem;
   text-align: left;
-}
-
-/* A struck line takes no tick, so its row doesn't offer one. */
-.shop-tap:disabled {
-  cursor: default;
 }
 
 .shop-box {
   flex: none;
-  width: 22px;
-  height: 22px;
-  border: 1.5px solid var(--border);
-  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
-  color: var(--accent);
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--box);
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+.shop-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+
+.shop-name {
+  max-width: 100%;
+  font-weight: 500;
+  overflow-wrap: break-word;
 }
 
 .shop-amount {
   flex: none;
-  min-width: 78px;
+  max-width: 45%;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 1rem;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.shop-name {
-  flex: 1;
-}
-
 /* In the cart: still in its place, dimmed and struck through. */
-.shop-row.is-checked .shop-name,
-.shop-row.is-checked .shop-amount {
-  text-decoration: line-through;
-}
-
-.shop-row.is-checked {
-  opacity: 0.55;
-}
-
-.shop-row.is-checked .shop-box {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
-/* Already at home: not bought at all, so it says so instead of looking ticked. */
-.shop-row.is-struck .shop-name,
-.shop-row.is-struck .shop-amount {
+.is-checked .shop-name,
+.is-struck .shop-name {
   color: var(--muted);
   text-decoration: line-through;
 }
 
-.shop-row.is-struck .shop-box {
+.is-checked .shop-box {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* Already at home: not bought at all, so it says so instead of looking ticked. */
+.is-struck .shop-box {
   visibility: hidden;
 }
 
@@ -620,45 +1099,46 @@ a.icon-button {
   .shop-row.is-sinking {
     animation: none;
   }
+
+  .progress i {
+    transition: none;
+  }
 }
 
 .shop-tag {
   flex: none;
+  border-radius: 99px;
   background: var(--chip);
   color: var(--muted);
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11.5px;
+  padding: 2px 9px;
+  font-size: 0.8125rem;
 }
 
 .shop-more {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
   border: 0;
   background: none;
   color: var(--muted);
-  border-radius: 0 10px 10px 0;
-  padding: 0 14px;
-  font-size: 19px;
-  letter-spacing: 1px;
-}
-
-/* Sending to Bring, above the list: the button, and the choice of list next to it. */
-.bring-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 6px;
 }
 
 .shop-add {
   display: flex;
   gap: 8px;
-  margin-top: 6px;
 }
 
 .shop-add .search {
   flex: 1;
   min-width: 0;
+}
+
+.shop-add .primary {
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
 }
 
 /* ---- Bottom sheet, a centred dialog from 900 px ---- */
@@ -667,35 +1147,152 @@ a.icon-button {
   position: absolute;
   inset: 0;
   z-index: 30;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgb(10 20 12 / 0.5);
   display: flex;
   align-items: flex-end;
 }
 
+/* Above the editor when it opens over it, for the question on leaving. */
+.editor .sheet-back {
+  z-index: 50;
+}
+
 .sheet {
   width: 100%;
-  background: var(--surface);
-  border-radius: 16px 16px 0 0;
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  max-height: 92%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--sheet);
+  border-radius: 24px 24px 0 0;
+  padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+}
+
+.sheet:focus {
+  outline: 0;
+}
+
+.sheet > * {
+  flex: none;
+}
+
+.sheet-title {
+  font-size: 1.375rem;
+  font-weight: 800;
+}
+
+.sheet-label {
+  margin-top: 4px;
+  font-size: 1rem;
+  font-weight: 700;
 }
 
 .sheet-item {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 10px;
-  padding: 13px 14px;
-  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--chip);
+  padding: 8px 16px;
+  font-size: 1rem;
+  font-weight: 600;
   text-align: left;
 }
 
 .sheet-item.danger {
+  background: var(--danger-bg);
   color: var(--danger);
 }
 
-/* ---- Editor ---- */
+.sheet-item:disabled {
+  opacity: 0.5;
+}
+
+/* Takes no room of its own, so the head begins at the edge all the same. */
+.sheet-close {
+  position: sticky;
+  top: -18px;
+  z-index: 2;
+  height: 0;
+  order: -1;
+  /* Takes back the gap it would otherwise leave above the head. */
+  margin-bottom: -10px;
+}
+
+.sheet-close .tile-link {
+  top: -18px;
+  right: -16px;
+}
+
+/* The dish itself on top of its sheet, edge to edge. */
+.sheet-head {
+  position: relative;
+  min-height: 132px;
+  margin: -18px -16px 6px;
+  border-radius: 24px 24px 0 0;
+  padding: 22px 140px 18px 18px;
+  overflow: hidden;
+}
+
+.sheet-head h2 {
+  font-size: 1.625rem;
+  font-weight: 800;
+  line-height: 1.1;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+.sheet-head .motif {
+  position: absolute;
+  right: 4px;
+  bottom: -20px;
+  width: 136px;
+  height: 136px;
+  transform: rotate(-8deg);
+}
+
+.dish-notes {
+  border-radius: 16px;
+  background: var(--season-bg);
+  color: var(--season);
+  padding: 12px 16px;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+.amounts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 2px;
+}
+
+.amounts li + li {
+  border-top: 1px solid var(--border-soft);
+}
+
+.amounts li > :last-child {
+  flex: none;
+  max-width: 55%;
+  overflow-wrap: anywhere;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The free choice: as long as the sheet allows, then it scrolls. A fixed height
+   while it is searched, or the sheet would jump with every letter. */
+.pick-list {
+  height: 52vh;
+  overflow-y: auto;
+}
+
+/* ---- Editor, and the pages over an area ---- */
 
 .editor {
   position: absolute;
@@ -708,83 +1305,97 @@ a.icon-button {
 
 .editor-bar {
   flex: none;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
-  padding: 11px 14px;
+  padding: 8px 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border-soft);
 }
 
-.editor-bar b {
-  font-size: 15px;
+.editor-bar > :first-child {
+  justify-self: start;
 }
 
-.bar-link {
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 14.5px;
+.editor-bar > :last-child {
+  justify-self: end;
+}
+
+.editor-bar b {
+  text-align: center;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  font-size: 1.0625rem;
+  font-weight: 700;
 }
 
 .bar-save {
+  min-height: 44px;
   border: 0;
+  border-radius: 99px;
   background: var(--accent);
   color: var(--accent-text);
-  border-radius: 9px;
-  padding: 8px 15px;
-  font-size: 14.5px;
-  font-weight: 600;
+  padding: 6px 18px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.bar-save:disabled {
+  opacity: 0.6;
 }
 
 .editor-body {
   flex: 1;
   overflow-y: auto;
-  padding: 16px 16px 40px;
+  padding: 18px 16px 48px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
-.banner {
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  color: var(--danger);
-  border-radius: 10px;
-  padding: 11px 14px;
-  font-size: 13.5px;
+.editor-body > * {
+  flex: none;
 }
 
-.banner ul {
-  margin: 5px 0 0 16px;
-  padding: 0;
+.editor-rare {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
-.field > span {
-  font-size: 13px;
-  font-weight: 600;
+.field > span:first-child {
+  font-size: 0.9375rem;
+  font-weight: 700;
 }
 
 .field em {
   font-style: normal;
-  font-size: 12.5px;
+  font-size: 0.875rem;
   color: var(--danger);
 }
 
 .field input,
-.field textarea {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 11px 12px;
-  font-size: 15px;
+.field textarea,
+.field select {
   width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+
+.field textarea {
+  display: block;
+  resize: vertical;
 }
 
 .field input.bad,
@@ -792,27 +1403,38 @@ a.icon-button {
   border-color: var(--danger);
 }
 
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.name-row .swatch {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  padding: 6px;
+}
+
 /* ---- Link and Cookidoo import ---- */
 
 .link-row {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .fetch {
   flex: none;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--accent);
-  border-radius: 10px;
-  padding: 0 14px;
-  font-size: 14px;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  background: none;
+  padding: 0 16px;
+  font-size: 1rem;
   font-weight: 600;
 }
 
 .fetch:disabled {
   color: var(--muted);
-  cursor: default;
 }
 
 .note {
@@ -820,65 +1442,45 @@ a.icon-button {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  border-radius: 14px;
   background: var(--accent-soft);
   color: var(--accent);
-  border-radius: 10px;
-  padding: 9px 12px;
-  font-size: 13px;
+  padding: 9px 14px;
+  font-size: 0.9375rem;
 }
 
 .note button {
   flex: none;
-  border: 1px solid currentcolor;
-  background: none;
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 12.5px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-text);
+  padding: 5px 14px;
   font-weight: 600;
 }
 
 .seg {
   display: flex;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--surface);
+  border-radius: 99px;
+  background: var(--chip);
+  padding: 4px;
 }
 
 .seg button {
   flex: 1;
+  min-height: 44px;
   border: 0;
+  border-radius: 99px;
   background: none;
-  padding: 11px;
-  font-size: 14.5px;
   color: var(--muted);
+  font-size: 1rem;
+  font-weight: 600;
 }
 
 .seg button.on {
   background: var(--accent);
   color: var(--accent-text);
-  font-weight: 600;
-}
-
-.stepper {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.stepper button {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 17px;
-}
-
-.stepper b {
-  font-size: 19px;
-  min-width: 18px;
-  text-align: center;
 }
 
 .times {
@@ -888,6 +1490,11 @@ a.icon-button {
 
 .times > .field {
   flex: 1;
+  min-width: 0;
+}
+
+.times + .hint {
+  margin-top: -10px;
 }
 
 .min {
@@ -896,51 +1503,31 @@ a.icon-button {
 
 .min i {
   position: absolute;
-  right: 12px;
+  right: 14px;
   top: 50%;
   transform: translateY(-50%);
   font-style: normal;
-  font-size: 13px;
   color: var(--muted);
 }
 
 .min input {
-  padding-right: 40px;
+  padding-right: 50px;
+  appearance: textfield;
 }
 
+.min input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+/* The category the minutes fall into, live under the field. */
 .cat {
-  font-size: 12px;
-  border-radius: 6px;
-  padding: 2px 8px;
   align-self: flex-start;
+  border-radius: 99px;
   background: var(--chip);
-}
-
-.cat.quick {
-  background: var(--ok-bg);
-  color: var(--ok-fg);
-}
-
-.cat.medium {
-  background: var(--warn-bg);
-  color: var(--warn-fg);
-}
-
-.cat.long {
-  background: var(--bad-bg);
-  color: var(--bad-fg);
-}
-
-.hint {
-  font-size: 12.5px;
   color: var(--muted);
-  margin-top: -8px;
-}
-
-/* Inside a field the gap is already right — the pull-up is for hints that
-   follow a block of their own, like the two time fields. */
-.field > .hint {
-  margin-top: 0;
+  padding: 2px 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 /* Ingredient rows. The widths sit with .row ahead of it because .field input
@@ -948,33 +1535,33 @@ a.icon-button {
 .rows {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
 .row {
   display: flex;
   gap: 6px;
   align-items: center;
-  position: relative;
+}
+
+.row input,
+.row select {
+  min-height: 46px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
 
 .row .amount {
-  width: 68px;
   flex: none;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 8px;
-  font-size: 14.5px;
+  width: 4.125rem;
+  padding: 8px 8px;
   text-align: right;
 }
 
 .row .unit {
-  width: 92px;
   flex: none;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 6px;
-  font-size: 14px;
+  width: 82px;
+  padding: 8px 4px;
 }
 
 .name-wrap {
@@ -985,10 +1572,7 @@ a.icon-button {
 
 .name-wrap input {
   width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 12px;
-  font-size: 14.5px;
+  padding: 8px 12px;
 }
 
 .new-tag {
@@ -996,11 +1580,11 @@ a.icon-button {
   right: 9px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 10.5px;
+  border-radius: 99px;
   background: var(--accent-soft);
   color: var(--accent);
-  border-radius: 5px;
-  padding: 2px 6px;
+  padding: 1px 8px;
+  font-size: 0.8125rem;
 }
 
 .suggest {
@@ -1009,10 +1593,9 @@ a.icon-button {
   right: 0;
   top: calc(100% + 4px);
   z-index: 50;
+  border: 1px solid var(--border);
+  border-radius: 14px;
   background: var(--surface);
-  border: 1px solid var(--border-soft);
-  border-radius: 10px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
   overflow: hidden;
 }
 
@@ -1020,57 +1603,87 @@ a.icon-button {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   width: 100%;
+  min-height: 44px;
   border: 0;
   background: none;
+  padding: 6px 14px;
+  font-size: 1rem;
   text-align: left;
-  padding: 10px 12px;
-  font-size: 14.5px;
-  border-bottom: 1px solid var(--border-soft);
 }
 
-.suggest button em {
+.suggest .at,
+.suggest button:hover {
+  background: var(--accent-soft);
+}
+
+.suggest button + button {
+  border-top: 1px solid var(--border-soft);
+}
+
+.suggest em {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 0.8125rem;
   color: var(--muted);
 }
 
-.suggest button.create {
+.suggest .create {
   color: var(--accent);
   font-weight: 600;
 }
 
 .remove {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
   border: 0;
   background: none;
   color: var(--muted);
-  font-size: 15px;
-  padding: 6px;
 }
 
-/* ---- Units: one row per unit, name left, the rare buttons right ---- */
+.more {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* ---- Units and the standing lists: a row each, the rare buttons right ---- */
 
 .unit-row {
   display: flex;
-  gap: 4px;
   align-items: center;
+  border: 1px solid transparent;
+  border-radius: 14px;
   background: var(--surface);
-  border: 1px solid var(--border-soft);
-  border-radius: 10px;
-  padding: 4px 6px 4px 4px;
-  box-shadow: var(--shadow);
+  padding: 3px 4px;
+}
+
+.unit-row.editing {
+  border-color: var(--accent);
 }
 
 .unit-row input,
 .unit-name {
   flex: 1;
   min-width: 0;
+  min-height: 44px;
   border: 1px solid transparent;
+  border-radius: 10px;
   background: none;
-  border-radius: 8px;
-  padding: 10px 10px;
-  font-size: 15px;
+  padding: 8px 12px;
+  font-size: 1.0625rem;
   text-align: left;
 }
 
@@ -1080,61 +1693,33 @@ a.icon-button {
 
 /* Jede Woche: the row's text is the button that opens it for a change. */
 .weekly-name {
-  color: inherit;
-  font: inherit;
-  font-size: 15px;
-  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
 }
 
-.unit-row.editing {
-  border-color: var(--accent);
-}
-
+.weekly-amount,
 .weekly-note {
   color: var(--muted);
+  font-size: 0.9375rem;
   font-style: normal;
 }
 
 .unit-move {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
   border: 0;
   background: none;
   color: var(--muted);
-  font-size: 16px;
-  padding: 8px 6px;
 }
 
 .unit-move:disabled {
   opacity: 0.25;
-}
-
-.add {
-  align-self: flex-start;
-  border: 1px dashed var(--border);
-  background: none;
-  color: var(--accent);
-  border-radius: 10px;
-  padding: 9px 14px;
-  font-size: 14px;
-}
-
-.more {
-  align-self: flex-start;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: 14.5px;
-  padding: 4px 0;
-}
-
-.archive {
-  margin-top: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--danger);
-  border-radius: 10px;
-  padding: 12px;
-  font-size: 14.5px;
 }
 
 /* ---- Season: the year as twelve columns, and the assignment table ---- */
@@ -1144,27 +1729,37 @@ a.icon-button {
 .year {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  border-radius: 20px;
   background: var(--surface);
-  border-radius: 12px;
-  padding: 12px 14px;
-  box-shadow: var(--shadow);
+  padding: 14px;
 }
 
 .year-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 /* Wraps rather than cutting off: "Kraut- und Kohlsaison" is the name of the
    switch, and a row two lines tall costs less than a name nobody can read. */
 .year-name {
   flex: none;
-  width: 106px;
-  font-size: 12.5px;
-  line-height: 1.2;
-  color: var(--muted);
+  width: 142px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+
+.year-name .swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  padding: 4px;
 }
 
 /* The month initials, in the same twelve columns as the bars below them. */
@@ -1172,14 +1767,16 @@ a.icon-button {
   flex: 1;
   display: grid;
   grid-template-columns: repeat(12, 1fr);
-  font-size: 10px;
+  padding: 0 4px;
+  /* Twelve columns are as wide as they are, whatever the text size. */
+  font-size: 12px;
   color: var(--muted);
   text-align: center;
 }
 
 .year-months .now {
-  color: var(--accent);
-  font-weight: 700;
+  color: var(--season);
+  font-weight: 800;
 }
 
 /* The bar is the switch (SPEC "Der Balken ist der Schalter"): one button over
@@ -1190,28 +1787,27 @@ a.icon-button {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
   gap: 2px;
-  height: 30px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  height: 44px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
   background: var(--chip);
-  padding: 3px;
+  padding: 4px;
   position: relative;
 }
 
 .season-bar span {
-  border-radius: 3px;
-  background: transparent;
+  border-radius: 4px;
 }
 
 /* The stored period, which colours the bar and switches nothing. */
 .season-bar span.in {
-  background: var(--muted);
-  opacity: 0.55;
+  background: var(--border);
 }
 
 /* The running month, as a line down the left edge of its cell. */
 .season-bar span.now {
-  box-shadow: inset 1.5px 0 0 var(--season);
+  border-radius: 0 4px 4px 0;
+  box-shadow: inset 2px 0 0 var(--season);
 }
 
 .season-bar.on {
@@ -1221,7 +1817,6 @@ a.icon-button {
 
 .season-bar.on span.in {
   background: var(--accent);
-  opacity: 1;
 }
 
 .season-bar em {
@@ -1231,7 +1826,7 @@ a.icon-button {
   align-items: center;
   justify-content: center;
   font-style: normal;
-  font-size: 11px;
+  font-size: 0.8125rem;
   color: var(--muted);
 }
 
@@ -1240,142 +1835,196 @@ a.icon-button {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 0.875rem;
   color: var(--muted);
 }
 
 .year-legend span {
-  width: 22px;
-  height: 12px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
+  width: 24px;
+  height: 14px;
+  border-radius: 4px;
 }
 
 .year-legend .on {
   background: var(--accent);
-  border-color: var(--accent);
 }
 
 .year-legend .off {
-  background: var(--muted);
-  opacity: 0.55;
-  margin-left: 10px;
+  background: var(--border);
+  margin-left: 12px;
 }
 
 /* What the months ask, asked once and answerable in one tap. It sits in the
    season area and nowhere else — in the plan it would interrupt the cooking
    with administration. */
-.suggest {
+.season-ask {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
+  border-radius: 20px;
   background: var(--season-bg);
-  border: 1px solid var(--season-border);
-  border-radius: 12px;
-  padding: 12px 14px;
+  padding: 14px 16px;
 }
 
-.suggest b {
-  font-size: 15px;
+.season-ask b {
+  font-size: 1.125rem;
+  font-weight: 700;
   color: var(--season);
 }
 
-/* The hint sits inside the card here, so it keeps its own spacing. */
-.suggest .hint {
-  margin-top: 2px;
+.season-ask .hint,
+.season-ask .bar-link {
+  color: var(--text);
 }
 
-.suggest-buttons {
+.season-ask-buttons {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 /* One ingredient, one season at most — the only place an assignment is made. */
 .assign-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  border-radius: 14px;
   background: var(--surface);
-  border-radius: 10px;
-  padding: 6px 8px 6px 12px;
-  box-shadow: var(--shadow);
+  padding: 6px 8px;
 }
 
-.assign-row > span {
+.assign-row .swatch {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  padding: 5px;
+}
+
+.assign-row > span:not(.swatch) {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 1.0625rem;
+  overflow-wrap: break-word;
 }
 
 .assign-row select {
   flex: none;
-  max-width: 55%;
+  width: 46%;
+  min-height: 44px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 6px;
-  font-size: 13.5px;
+  border-radius: 12px;
+  padding: 6px 8px;
 }
 
 /* ---- Desktop: the tab bar becomes the sidebar ---- */
 
 @media (min-width: 900px) {
+  :root {
+    --side: 220px;
+  }
+
   .shell {
     flex-direction: row;
   }
 
   .shell-content {
     order: 2;
-    flex: 1;
   }
 
   .shell-tabs {
     order: 1;
     flex-direction: column;
-    justify-content: flex-start;
-    gap: 4px;
-    width: 220px;
-    flex: none;
+    width: var(--side);
     border-top: 0;
     border-right: 1px solid var(--border-soft);
-    padding: 16px 10px;
+    padding: 20px 12px;
   }
 
   .shell-tabs button {
     flex: none;
     flex-direction: row;
     justify-content: flex-start;
-    gap: 10px;
-    padding: 10px 14px;
-    border-radius: 10px;
+    gap: 12px;
+    min-height: 48px;
+    padding: 6px 16px;
+    font-size: 1.0625rem;
+    font-weight: 600;
   }
 
-  .shell-tabs button span:last-child {
-    font-size: 14.5px;
-  }
-
-  .shell-tabs button.on {
-    background: var(--accent-soft);
-  }
-
+  /* Wide enough for three tiles or two columns of rows; what is read line by
+     line stays narrow. */
   .page {
-    max-width: 680px;
+    max-width: 1020px;
     margin: 0 auto;
-    width: 100%;
-    padding: 28px 24px 60px;
+    padding: 28px 28px 60px;
+  }
+
+  .page.narrow {
+    max-width: 700px;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(285px, 1fr));
+    gap: 14px;
+  }
+
+  /* The text has the upper part to itself, the motif the lower: side by side
+     there isn't room for both in a third of the page. */
+  .tile {
+    justify-content: flex-start;
+    min-height: 188px;
+    padding: 18px 48px 100px 18px;
+  }
+
+  .tile > .motif {
+    width: 118px;
+    height: 118px;
+    bottom: -20px;
+  }
+
+  .tile.is-done {
+    min-height: 150px;
+  }
+
+  .tile.is-done > .motif {
+    width: 90px;
+    height: 90px;
+  }
+
+  .tile.is-done {
+    padding-bottom: 60px;
+  }
+
+  .tile-actions {
+    position: absolute;
+    left: 18px;
+    bottom: 18px;
+    margin: 0;
+  }
+
+  .apply {
+    position: static;
+    margin: 0;
+  }
+
+  .recipe-list {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .generate {
+    align-self: center;
+    width: auto;
+    min-width: 320px;
   }
 
   .editor {
-    left: 220px;
+    left: var(--side);
   }
 
   .editor-body {
-    max-width: 680px;
+    max-width: 700px;
     margin: 0 auto;
     width: 100%;
     padding: 24px 24px 60px;
@@ -1384,23 +2033,99 @@ a.icon-button {
   .toast {
     left: auto;
     right: 24px;
+    max-width: 420px;
+  }
+
+  .toast,
+  .shell:has(.apply) .toast {
     bottom: 24px;
-    max-width: 380px;
   }
 
   /* The sheet becomes the dialog of WF-005 — same markup, centred over the
      content and clear of the sidebar, like the editor. */
   .sheet-back {
-    left: 220px;
     align-items: center;
     justify-content: center;
-    padding: 24px;
+    padding: 24px 24px 24px calc(24px + var(--side));
+  }
+
+  .editor .sheet-back {
+    padding-left: 24px;
   }
 
   .sheet {
-    max-width: 420px;
-    border-radius: 14px;
-    padding: 18px;
+    max-width: 480px;
+    border-radius: 24px;
+  }
+}
+
+/* ---- Very narrow: the smallest phones, or a large text size ---- */
+
+@media (max-width: 359px) {
+  .page {
+    padding-inline: 12px;
+  }
+
+  .apply {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+
+  .tile {
+    padding-right: 92px;
+  }
+
+  .tile > .motif {
+    width: 90px;
+    height: 90px;
+  }
+
+  .tile-name {
+    font-size: 1.1875rem;
+  }
+
+  /* The name of an ingredient above its amount: beside it there is no room. */
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .row .name-wrap {
+    order: -2;
+    flex-basis: calc(100% - 50px);
+  }
+
+  .row .remove {
+    order: -1;
+  }
+
+  .row .amount,
+  .row .unit {
+    flex: 1;
+  }
+
+  .year-name {
+    width: 122px;
+    font-size: 0.8125rem;
+  }
+}
+
+/* A phone on its side has no height to give away. */
+@media (max-height: 480px) and (max-width: 899px) {
+  .apply {
+    position: static;
+  }
+}
+
+@media (hover: hover) {
+  .recipe-row:hover b,
+  .bar-link:hover:not(:disabled) {
+    color: var(--accent);
+  }
+
+  .tile:has(.tile-name:hover) .tile-name {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
   }
 }
 
@@ -1415,37 +2140,47 @@ a.icon-button {
     --border: #999999;
     --border-soft: #cccccc;
     --chip: #ffffff;
-    --shadow: none;
   }
 
+  html,
+  body,
+  #root,
   .shell,
   .shell-content {
+    display: block;
     height: auto;
     overflow: visible;
   }
 
   .shell-tabs,
+  .add,
   .shop-more,
   .shop-add,
   .bring-bar,
+  .progress,
   .sheet-back,
-  .history-link,
+  .toasts,
+  .more-link,
   .page-head button {
     display: none;
   }
 
   .shop-head {
     position: static;
+    box-shadow: none;
+    background: none;
+    color: #000;
+    filter: none;
+    padding-inline: 0;
   }
 
   .shop-row {
     break-inside: avoid;
-    border-bottom: 1px solid var(--border-soft);
-    border-radius: 0;
   }
 
   /* Ticked stays readable on paper; the empty box is what gets ticked by pen. */
-  .shop-row.is-checked {
-    opacity: 1;
+  .is-checked .shop-box {
+    background: none;
+    color: #000;
   }
 }

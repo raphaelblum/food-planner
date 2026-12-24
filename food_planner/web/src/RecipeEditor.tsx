@@ -7,7 +7,9 @@ import {
   ValidationError,
   activeCategory,
   api,
+  CATEGORY_LABELS,
   isCookidooLink,
+  message,
   totalCategory,
   type FieldError,
   type ImportedRecipe,
@@ -17,28 +19,25 @@ import {
   type Settings,
   type Unit,
 } from "./api.ts";
+import { Icon } from "./icons.tsx";
+import { IngredientRows, importedRows, type Row } from "./IngredientRows.tsx";
+import { Swatch } from "./Motif.tsx";
+import { motifOf } from "./motif.ts";
+import { amountInput, parseAmount } from "./numbers.ts";
+import { Banner, LeaveQuestion, Subpage } from "./Subpage.tsx";
 
-/** One ingredient line while it is typed; the amount stays a string until saved. */
-export interface Row {
+/** What a new recipe may start from: a one-off dish that is worth keeping. */
+export interface Prefill {
   name: string;
-  amount: string;
-  unitId: number;
+  link: string | null;
+  rows: Row[];
 }
 
 function toRows(recipe: Recipe | null): Row[] {
   if (!recipe) return [];
   return recipe.ingredients.map((ingredient) => ({
     name: ingredient.name,
-    amount: String(ingredient.amount),
-    unitId: ingredient.unitId,
-  }));
-}
-
-/** The rows a Cookidoo import brings; a missing amount stays empty to be typed. */
-export function importedRows(found: ImportedRecipe): Row[] {
-  return found.ingredients.map((ingredient) => ({
-    name: ingredient.name,
-    amount: ingredient.amount === null ? "" : String(ingredient.amount),
+    amount: amountInput(ingredient.amount),
     unitId: ingredient.unitId,
   }));
 }
@@ -63,33 +62,35 @@ const IMPORT_DELAY = 700;
 export function RecipeEditor(props: {
   /** null = new recipe */
   recipe: Recipe | null;
+  prefill?: Prefill | null;
   units: Unit[];
   ingredients: Ingredient[];
   settings: Settings;
   onCancel: () => void;
   onSaved: (r: Recipe, created: boolean) => void;
   onArchive: (r: Recipe) => void;
+  onDelete: (r: Recipe) => void;
   save: (input: RecipeInput) => Promise<Recipe>;
   /** An import can add units, and then the dropdowns need to know. */
   onUnits: (units: Unit[]) => void;
 }) {
-  const { recipe, units, ingredients, settings, onCancel, onSaved, onArchive, save, onUnits } =
-    props;
+  const { recipe, prefill, units, ingredients, settings, onCancel, onSaved, save, onUnits } = props;
   const isNew = recipe === null;
   const defaultUnit = units[0]?.id ?? 1;
 
-  const [name, setName] = useState(recipe?.name ?? "");
+  const [name, setName] = useState(recipe?.name ?? prefill?.name ?? "");
   const [type, setType] = useState(recipe?.type ?? "main");
   const [servings, setServings] = useState(recipe?.servings ?? 4);
   const [activeMin, setActiveMin] = useState(recipe ? String(recipe.activeMin) : "");
   const [totalMin, setTotalMin] = useState(recipe ? String(recipe.totalMin) : "");
-  const [rows, setRows] = useState<Row[]>(toRows(recipe));
+  const [rows, setRows] = useState<Row[]>(() => prefill?.rows ?? toRows(recipe));
   const [more, setMore] = useState(Boolean(recipe?.notes));
-  const [link, setLink] = useState(recipe?.link ?? "");
+  const [link, setLink] = useState(recipe?.link ?? prefill?.link ?? "");
   const [notes, setNotes] = useState(recipe?.notes ?? "");
   const [errors, setErrors] = useState<FieldError[]>([]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const body = useRef<HTMLDivElement>(null);
 
   const [cookidoo, setCookidoo] = useState<ImportState>({ status: "idle" });
   /** Ingredients the import brought but didn't dare overwrite with. */
@@ -104,6 +105,27 @@ export function RecipeEditor(props: {
   useEffect(() => {
     rowsNow.current = rows;
   }, [rows]);
+
+  const filled = rows.filter((row) => row.name.trim() || row.amount.trim());
+
+  // Leaving with something typed asks first: the back button of a phone is hit
+  // by accident, and a recipe is five minutes of typing. An empty row is no
+  // typing, and neither is the notes field being open.
+  const typed = JSON.stringify([
+    name, type, servings, activeMin, totalMin, filled, link, notes,
+  ]);
+  const untouched = useRef(typed);
+  /** What happens once the question is answered with „Verwerfen". */
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const leaveBy = (go: () => void) => {
+    if (busy) return;
+    if (typed === untouched.current) go();
+    else setLeaving(() => go);
+  };
+
+  /** A field that is being corrected stops being wrong until the next save. */
+  const corrected = (field: string) =>
+    setErrors((errors) => errors.filter((error) => error.field !== field));
 
   const errorFor = (field: string) => errors.find((e) => e.field === field);
 
@@ -135,10 +157,13 @@ export function RecipeEditor(props: {
     try {
       const result = await api.importCookidoo(url);
       onUnits(result.units);
+      // Another link stands there by now, and its own import is on the way.
+      if (fetched.current !== url) return;
       setCookidoo({ status: "done", found: result.recipe });
       apply(result.recipe);
     } catch (err) {
-      setCookidoo({ status: "failed", message: err instanceof Error ? err.message : String(err) });
+      if (fetched.current !== url) return;
+      setCookidoo({ status: "failed", message: message(err) });
     }
   };
 
@@ -161,9 +186,10 @@ export function RecipeEditor(props: {
       totalMin: Number(totalMin) || 0,
       link: link.trim() || null,
       notes: notes.trim() || null,
-      ingredients: rows.map((r) => ({
+      // The empty row Enter left at the end is no half-typed one.
+      ingredients: filled.map((r) => ({
         name: r.name.trim(),
-        amount: Number(r.amount) || 0,
+        amount: parseAmount(r.amount) || 0,
         unitId: r.unitId,
       })),
     };
@@ -172,36 +198,44 @@ export function RecipeEditor(props: {
       onSaved(saved, isNew);
     } catch (err) {
       if (err instanceof ValidationError) setErrors(err.errors);
-      else setFailed(String(err));
+      else {
+        setErrors([]);
+        setFailed(message(err));
+      }
+      // The banner stands at the top, the save button is there at any depth.
+      body.current?.scrollTo({ top: 0 });
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="editor">
-      <div className="editor-bar">
-        <button className="bar-link" onClick={onCancel} disabled={busy}>
-          Abbrechen
-        </button>
-        <b>{isNew ? "Neues Rezept" : "Rezept bearbeiten"}</b>
+    <Subpage
+      title={isNew ? "Neues Rezept" : "Rezept bearbeiten"}
+      back="Abbrechen"
+      onBack={() => leaveBy(onCancel)}
+      busy={busy}
+      body={body}
+      action={
         <button className="bar-save" onClick={submit} disabled={busy}>
           {busy ? "…" : "Speichern"}
         </button>
-      </div>
-
-      <div className="editor-body">
+      }
+      over={
+        leaving && <LeaveQuestion onStay={() => setLeaving(null)} onLeave={leaving} />
+      }
+    >
         {errors.length > 0 && (
-          <div className="banner">
+          <Banner>
             <b>Noch nicht speicherbar:</b>
             <ul>
               {errors.map((e, i) => (
                 <li key={i}>{e.message}</li>
               ))}
             </ul>
-          </div>
+          </Banner>
         )}
-        {failed && <div className="banner">Speichern fehlgeschlagen: {failed}</div>}
+        {failed && <Banner>Speichern fehlgeschlagen: {failed}</Banner>}
 
         <div className="field">
           <span>Link zum Rezept</span>
@@ -210,8 +244,16 @@ export function RecipeEditor(props: {
               value={link}
               placeholder="https://cookidoo.at/recipes/recipe/de-AT/…"
               inputMode="url"
+              aria-label="Link zum Rezept"
               autoFocus={isNew}
-              onChange={(e) => setLink(e.target.value)}
+              onChange={(e) => {
+                setLink(e.target.value);
+                // The import that is still running was for another link.
+                if (cookidoo.status === "loading") {
+                  fetched.current = "";
+                  setCookidoo({ status: "idle" });
+                }
+              }}
             />
             <button
               className="fetch"
@@ -230,7 +272,7 @@ export function RecipeEditor(props: {
           </div>
           {cookidoo.status === "loading" && <div className="note">Zutaten werden geholt …</div>}
           {cookidoo.status === "failed" && (
-            <div className="banner">Import fehlgeschlagen: {cookidoo.message}</div>
+            <Banner>Import fehlgeschlagen: {cookidoo.message}</Banner>
           )}
           {cookidoo.status === "done" && (
             <div className="note">
@@ -254,12 +296,20 @@ export function RecipeEditor(props: {
 
         <label className="field">
           <span>Name</span>
-          <input
-            className={errorFor("name") ? "bad" : ""}
-            value={name}
-            placeholder="z. B. Ofen-Gnocchi"
-            onChange={(e) => setName(e.target.value)}
-          />
+          {/* The motif follows the typing: it is guessed, and seeing it change
+              is all the explanation it needs. */}
+          <span className="name-row">
+            <Swatch motif={motifOf(name, rows)} />
+            <input
+              className={errorFor("name") ? "bad" : ""}
+              value={name}
+              placeholder="z. B. Ofen-Gnocchi"
+              onChange={(e) => {
+                setName(e.target.value);
+                corrected("name");
+              }}
+            />
+          </span>
           {errorFor("name") && <em>{errorFor("name")!.message}</em>}
         </label>
 
@@ -268,12 +318,14 @@ export function RecipeEditor(props: {
           <div className="seg">
             <button
               className={type === "main" ? "on" : ""}
+              aria-pressed={type === "main"}
               onClick={() => setType("main")}
             >
               Hauptgericht
             </button>
             <button
               className={type === "breakfast" ? "on" : ""}
+              aria-pressed={type === "breakfast"}
               onClick={() => setType("breakfast")}
             >
               Frühstück
@@ -284,9 +336,17 @@ export function RecipeEditor(props: {
         <div className="field">
           <span>Portionen</span>
           <div className="stepper">
-            <button onClick={() => setPortions(Math.max(1, servings - 1))}>−</button>
+            <button
+              onClick={() => setPortions(servings - 1)}
+              disabled={servings <= 1}
+              aria-label="Eine Portion weniger"
+            >
+              <Icon name="minus" />
+            </button>
             <b>{servings}</b>
-            <button onClick={() => setPortions(servings + 1)}>＋</button>
+            <button onClick={() => setPortions(servings + 1)} aria-label="Eine Portion mehr">
+              <Icon name="plus" />
+            </button>
           </div>
         </div>
 
@@ -296,16 +356,21 @@ export function RecipeEditor(props: {
             <div className="min">
               <input
                 type="number"
+                min={1}
                 inputMode="numeric"
                 className={errorFor("activeMin") ? "bad" : ""}
                 value={activeMin}
-                onChange={(e) => setActiveMin(e.target.value)}
+                onChange={(e) => {
+                  setActiveMin(e.target.value);
+                  corrected("activeMin");
+                }}
               />
               <i>min</i>
             </div>
+            {errorFor("activeMin") && <em>{errorFor("activeMin")!.message}</em>}
             {Number(activeMin) > 0 && (
               <span className={"cat " + activeCategory(Number(activeMin), settings)}>
-                {activeCategory(Number(activeMin), settings)}
+                {CATEGORY_LABELS[activeCategory(Number(activeMin), settings)]}
               </span>
             )}
           </label>
@@ -314,16 +379,21 @@ export function RecipeEditor(props: {
             <div className="min">
               <input
                 type="number"
+                min={1}
                 inputMode="numeric"
                 className={errorFor("totalMin") ? "bad" : ""}
                 value={totalMin}
-                onChange={(e) => setTotalMin(e.target.value)}
+                onChange={(e) => {
+                  setTotalMin(e.target.value);
+                  corrected("totalMin");
+                }}
               />
               <i>min</i>
             </div>
+            {errorFor("totalMin") && <em>{errorFor("totalMin")!.message}</em>}
             {Number(totalMin) > 0 && (
               <span className={"cat " + totalCategory(Number(totalMin), settings)}>
-                {totalCategory(Number(totalMin), settings)}
+                {CATEGORY_LABELS[totalCategory(Number(totalMin), settings)]}
               </span>
             )}
           </label>
@@ -333,33 +403,25 @@ export function RecipeEditor(props: {
         </div>
 
         <div className="field">
-          <span>Zutaten für {servings} Portionen</span>
+          <span>
+            Zutaten für {servings} {servings === 1 ? "Portion" : "Portionen"}
+          </span>
           {errorFor("ingredients") && <em>{errorFor("ingredients")!.message}</em>}
-          <div className="rows">
-            {rows.map((row, i) => (
-              <IngredientRow
-                key={i}
-                row={row}
-                units={units}
-                ingredients={ingredients}
-                onChange={(patch) =>
-                  setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
-                }
-                onRemove={() => setRows(rows.filter((_, j) => j !== i))}
-              />
-            ))}
-          </div>
-          <button
-            className="add"
-            onClick={() => setRows([...rows, { name: "", amount: "", unitId: defaultUnit }])}
-          >
-            ＋ Zutat hinzufügen
-          </button>
+          <IngredientRows
+            rows={rows}
+            onRows={(next) => {
+              setRows(next);
+              corrected("ingredients");
+            }}
+            empty={() => ({ name: "", amount: "", unitId: defaultUnit })}
+            units={units}
+            ingredients={ingredients}
+          />
         </div>
 
         {!more ? (
           <button className="more" onClick={() => setMore(true)}>
-            ＋ Notizen
+            <Icon name="plus" size={18} /> Notizen
           </button>
         ) : (
           <label className="field">
@@ -374,110 +436,23 @@ export function RecipeEditor(props: {
         )}
 
         {recipe && (
-          <button className="archive" onClick={() => onArchive(recipe)} disabled={busy}>
-            {recipe.archived ? "Aus dem Archiv holen" : "Archivieren"}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-export function IngredientRow(props: {
-  row: Row;
-  units: Unit[];
-  ingredients: Ingredient[];
-  onChange: (patch: Partial<Row>) => void;
-  onRemove: () => void;
-}) {
-  const { row, units, ingredients, onChange, onRemove } = props;
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-
-  const query = row.name.trim().toLowerCase();
-  const matches = ingredients
-    .filter((i) => (query ? i.name.toLowerCase().includes(query) : true))
-    .sort((a, b) => {
-      if (!query) return b.usage - a.usage;
-      const ap = a.name.toLowerCase().startsWith(query) ? 0 : 1;
-      const bp = b.name.toLowerCase().startsWith(query) ? 0 : 1;
-      return ap - bp || b.usage - a.usage;
-    })
-    .slice(0, 6);
-  const exact = ingredients.some((i) => i.name.toLowerCase() === query);
-
-  useEffect(() => {
-    const away = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", away);
-    return () => document.removeEventListener("mousedown", away);
-  }, []);
-
-  return (
-    <div className="row" ref={box}>
-      <input
-        className="amount"
-        type="number"
-        inputMode="decimal"
-        placeholder="200"
-        value={row.amount}
-        onChange={(e) => onChange({ amount: e.target.value })}
-      />
-      <select
-        className="unit"
-        value={row.unitId}
-        onChange={(e) => onChange({ unitId: Number(e.target.value) })}
-      >
-        {units.map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.name}
-          </option>
-        ))}
-      </select>
-      <div className="name-wrap">
-        <input
-          placeholder="Zutat"
-          value={row.name}
-          onChange={(e) => {
-            onChange({ name: e.target.value });
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-        />
-        {query !== "" && !exact && !open && <span className="new-tag">neu</span>}
-        {open && (
-          <div className="suggest">
-            {matches.map((m) => (
+          <div className="editor-rare">
+            <button className="sheet-item" onClick={() => leaveBy(() => props.onArchive(recipe))} disabled={busy}>
+              <Icon name="archive" /> {recipe.archived ? "Aus dem Archiv holen" : "Archivieren"}
+            </button>
+            {/* A recipe that stood in a plan is part of its history and can
+                only be archived (SPEC "Archivieren statt Löschen"). */}
+            {recipe.weeksSinceCooked === null && (
               <button
-                key={m.id}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  onChange({ name: m.name });
-                  setOpen(false);
-                }}
+                className="sheet-item danger"
+                onClick={() => leaveBy(() => props.onDelete(recipe))}
+                disabled={busy}
               >
-                {m.name}
-                <em>{m.usage}×</em>
-              </button>
-            ))}
-            {query !== "" && !exact && (
-              <button
-                className="create"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  setOpen(false);
-                }}
-              >
-                „{row.name.trim()}" neu anlegen
+                <Icon name="trash" /> Löschen
               </button>
             )}
           </div>
         )}
-      </div>
-      <button className="remove" onClick={onRemove} aria-label="Zeile entfernen">
-        ✕
-      </button>
-    </div>
+    </Subpage>
   );
 }

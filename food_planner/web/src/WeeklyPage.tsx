@@ -5,7 +5,10 @@
 // them under their category.
 import { useEffect, useState } from "react";
 import { api, message, type Ingredient, type Unit, type WeeklyItem } from "./api.ts";
-import { IngredientRow, type Row } from "./RecipeEditor.tsx";
+import { Icon } from "./icons.tsx";
+import { IngredientRow, type Row } from "./IngredientRows.tsx";
+import { amountInput, formatAmount, parseAmount } from "./numbers.ts";
+import { Banner, LeaveQuestion, Subpage } from "./Subpage.tsx";
 
 export function WeeklyPage(props: {
   units: Unit[];
@@ -53,7 +56,8 @@ export function WeeklyPage(props: {
   };
 
   const submit = async () => {
-    const amount = Number(row.amount);
+    if (busy) return;
+    const amount = parseAmount(row.amount);
     if (!row.name.trim() || !(amount > 0)) {
       setError("Die Zeile ist unvollständig.");
       return;
@@ -68,83 +72,91 @@ export function WeeklyPage(props: {
     }
   };
 
+  const [leaving, setLeaving] = useState(false);
+  const leave = () => {
+    const item = items?.find((each) => each.id === editingId);
+    const untouched = item
+      ? row.name === item.name && row.amount === amountInput(item.amount) && row.unitId === item.unitId
+      : !row.name.trim() && !row.amount.trim();
+    if (untouched) onClose();
+    else setLeaving(true);
+  };
+
   const edit = (item: WeeklyItem) => {
     setError(null);
     setEditingId(item.id);
-    setRow({ name: item.name, amount: String(item.amount), unitId: item.unitId });
+    setRow({ name: item.name, amount: amountInput(item.amount), unitId: item.unitId });
   };
 
   return (
-    <div className="editor">
-      <div className="editor-bar">
-        <button className="bar-link" onClick={onClose}>
-          Zurück
-        </button>
-        <b>Jede Woche</b>
-        <span />
+    <Subpage
+      title="Jede Woche"
+      onBack={leave}
+      over={leaving && <LeaveQuestion onStay={() => setLeaving(false)} onLeave={onClose} />}
+    >
+      {error && <Banner>{error}</Banner>}
+
+      <div className="hint">
+        Kommt mit jedem Plan frisch auf die Einkaufsliste, egal was gekocht wird. Was noch
+        daheim ist, streichst du einfach auf der Liste.
       </div>
 
-      <div className="editor-body">
-        {error && <div className="banner">{error}</div>}
-
-        <div className="hint">
-          Kommt mit jedem Plan frisch auf die Einkaufsliste, egal was gekocht wird. Was noch
-          daheim ist, streichst du einfach auf der Liste.
+      {items === null ? null : items.length > 0 ? (
+        <div className="rows">
+          {items.map((item) => (
+            <div className={`unit-row${item.id === editingId ? " editing" : ""}`} key={item.id}>
+              <button
+                className="unit-name weekly-name"
+                title="Ändern"
+                onClick={() => edit(item)}
+              >
+                {item.name}
+                <span className="weekly-amount">
+                  {formatAmount(item.amount)} {item.unit}
+                </span>
+                {item.neverBuy && <em className="weekly-note">nie kaufen</em>}
+              </button>
+              <button
+                className="remove"
+                aria-label={`Nicht mehr jede Woche: ${item.name}`}
+                title="Nicht mehr jede Woche"
+                disabled={busy}
+                onClick={() => {
+                  if (item.id === editingId) reset();
+                  void write(() => api.removeWeekly(item.id));
+                }}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+          ))}
         </div>
+      ) : (
+        <div className="empty">Noch nichts. Bananen, Joghurt, was jede Woche dazugehört.</div>
+      )}
 
-        {items === null ? null : items.length > 0 ? (
-          <div className="rows">
-            {items.map((item) => (
-              <div className={`unit-row${item.id === editingId ? " editing" : ""}`} key={item.id}>
-                <button
-                  className="unit-name weekly-name"
-                  title="Ändern"
-                  onClick={() => edit(item)}
-                >
-                  {item.amount} {item.unit} {item.name}
-                  {item.neverBuy && <em className="weekly-note"> · nie kaufen</em>}
-                </button>
-                <button
-                  className="remove"
-                  aria-label={`Nicht mehr jede Woche: ${item.name}`}
-                  title="Nicht mehr jede Woche"
-                  disabled={busy}
-                  onClick={() => {
-                    if (item.id === editingId) reset();
-                    void write(() => api.removeWeekly(item.id));
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="empty">Noch nichts. Bananen, Joghurt, was jede Woche dazugehört.</div>
-        )}
-
-        <div className="field">
-          <span>{editingId === null ? "Hinzufügen" : "Ändern"}</span>
-          <div className="rows">
-            <IngredientRow
-              row={row}
-              units={units}
-              ingredients={ingredients}
-              onChange={(patch) => setRow({ ...row, ...patch })}
-              onRemove={reset}
-            />
-          </div>
+      <div className="field">
+        <span>{editingId === null ? "Hinzufügen" : "Ändern"}</span>
+        <div className="rows">
+          <IngredientRow
+            row={row}
+            units={units}
+            ingredients={ingredients}
+            onChange={(patch) => setRow({ ...row, ...patch })}
+            onRemove={reset}
+            onEnter={() => void submit()}
+          />
         </div>
-
-        <button className="primary" onClick={() => void submit()} disabled={busy}>
-          {editingId === null ? "Hinzufügen" : "Speichern"}
-        </button>
-        {editingId !== null && (
-          <button className="bar-link" onClick={reset}>
-            Abbrechen
-          </button>
-        )}
       </div>
-    </div>
+
+      <button className="primary" onClick={() => void submit()} disabled={busy}>
+        {editingId === null ? "Hinzufügen" : "Speichern"}
+      </button>
+      {editingId !== null && (
+        <button className="bar-link" onClick={reset}>
+          Abbrechen
+        </button>
+      )}
+    </Subpage>
   );
 }

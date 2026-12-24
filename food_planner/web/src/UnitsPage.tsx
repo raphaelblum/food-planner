@@ -4,6 +4,8 @@
 // units are the recipes' business, not a fourth area of the app.
 import { useRef, useState } from "react";
 import { api, message, type Unit } from "./api.ts";
+import { Icon } from "./icons.tsx";
+import { Banner, Subpage } from "./Subpage.tsx";
 
 export function UnitsPage(props: {
   units: Unit[];
@@ -28,6 +30,8 @@ export function UnitsPage(props: {
       // ✕ of a row far down would otherwise look like it did nothing.
       setError(message(err));
       body.current?.scrollTo({ top: 0, behavior: "smooth" });
+      // An order shown ahead of the answer is taken back with it.
+      void api.units().then(onUnits, () => onUnits(units));
     }
   };
 
@@ -44,77 +48,74 @@ export function UnitsPage(props: {
     const order = units.map((unit) => unit.id);
     const [id] = order.splice(index, 1);
     order.splice(index + by, 0, id!);
+    // Ahead of the answer, so that three quick taps move it three places.
+    onUnits(order.map((each) => units.find((unit) => unit.id === each)!));
     void write(() => api.reorderUnits(order));
   };
 
   return (
-    <div className="editor">
-      <div className="editor-bar">
-        <button className="bar-link" onClick={onClose}>
-          Zurück
-        </button>
-        <b>Einheiten</b>
-        <span />
+    <Subpage title="Einheiten" onBack={onClose} body={body}>
+      {error && <Banner>{error}</Banner>}
+
+      <div className="hint">
+        Die Reihenfolge ist die des Auswahlfelds im Rezept. Umbenennen ändert die Einheit in
+        allen Rezepten mit.
       </div>
 
-      <div className="editor-body" ref={body}>
-        {error && <div className="banner">{error}</div>}
-
-        <div className="hint">
-          Die Reihenfolge ist die des Auswahlfelds im Rezept. Umbenennen ändert die Einheit in
-          allen Rezepten mit.
-        </div>
-
-        <div className="rows">
-          {units.map((unit, i) => (
-            <div className="unit-row" key={unit.id}>
-              {editing?.id === unit.id ? (
-                <input
-                  autoFocus
-                  value={editing.name}
-                  onChange={(e) => setEditing({ id: unit.id, name: e.target.value })}
-                  onBlur={() => void rename()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void rename();
-                    if (e.key === "Escape") setEditing(null);
-                  }}
-                />
-              ) : (
-                <button
-                  className="unit-name"
-                  onClick={() => setEditing({ id: unit.id, name: unit.name })}
-                >
-                  {unit.name}
-                </button>
-              )}
-
+      <div className="rows">
+        {units.map((unit, i) => (
+          <div className="unit-row" key={unit.id}>
+            {editing?.id === unit.id ? (
+              <input
+                autoFocus
+                aria-label="Einheit umbenennen"
+                value={editing.name}
+                onChange={(e) => setEditing({ id: unit.id, name: e.target.value })}
+                onBlur={() => void rename()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void rename();
+                  if (e.key === "Escape") {
+                    // Gives up the renaming, not the page.
+                    e.preventDefault();
+                    setEditing(null);
+                  }
+                }}
+              />
+            ) : (
               <button
-                className="unit-move"
-                disabled={i === 0}
-                aria-label="Nach oben"
-                onClick={() => move(i, -1)}
+                className="unit-name"
+                onClick={() => setEditing({ id: unit.id, name: unit.name })}
               >
-                ↑
+                {unit.name}
               </button>
-              <button
-                className="unit-move"
-                disabled={i === units.length - 1}
-                aria-label="Nach unten"
-                onClick={() => move(i, 1)}
-              >
-                ↓
-              </button>
-              <button
-                className="remove"
-                aria-label="Löschen"
-                onClick={() => void write(() => api.deleteUnit(unit.id))}
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-        </div>
+            )}
+
+            <button
+              className="unit-move"
+              disabled={i === 0}
+              aria-label={`${unit.name} nach oben`}
+              onClick={() => move(i, -1)}
+            >
+              <Icon name="up" size={18} />
+            </button>
+            <button
+              className="unit-move"
+              disabled={i === units.length - 1}
+              aria-label={`${unit.name} nach unten`}
+              onClick={() => move(i, 1)}
+            >
+              <Icon name="down" size={18} />
+            </button>
+            <button
+              className="remove"
+              aria-label={`${unit.name} löschen`}
+              onClick={() => void write(() => api.deleteUnit(unit.id))}
+            >
+              <Icon name="close" size={18} />
+            </button>
+          </div>
+        ))}
       </div>
-    </div>
+    </Subpage>
   );
 }

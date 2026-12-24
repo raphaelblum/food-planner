@@ -4,10 +4,15 @@
 // a plan: no ingredients, no list, no actions.
 import { useEffect, useState } from "react";
 import { api, appliedFrom, message, type HistoryEntry } from "./api.ts";
-import { recipeUrl } from "./link.ts";
+import { OpenRecipe } from "./Dish.tsx";
+import { useDismiss } from "./dismiss.ts";
+import { Swatch } from "./Motif.tsx";
+import { motifOf } from "./motif.ts";
+import { Banner } from "./Subpage.tsx";
 
 export function HistoryPage(props: { onBack: () => void }) {
   const { onBack } = props;
+  useDismiss(onBack);
   // null = still loading; the list is fetched when the page opens, not at app
   // start — the history is looked at rarely and never changes in between.
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
@@ -21,7 +26,7 @@ export function HistoryPage(props: { onBack: () => void }) {
   }, []);
 
   return (
-    <div className="page">
+    <div className="page narrow">
       <div className="page-head">
         <h1>Frühere Wochen</h1>
         <button className="bar-link" onClick={onBack}>
@@ -29,42 +34,28 @@ export function HistoryPage(props: { onBack: () => void }) {
         </button>
       </div>
 
-      {error && <div className="banner">Die Historie kam nicht an: {error}</div>}
+      {error && <Banner>Die Historie kam nicht an: {error}</Banner>}
 
       {entries?.length === 0 && (
         <div className="empty">
-          Noch keine früheren Wochen — die Historie beginnt, sobald ein Plan den nächsten ablöst.
+          Noch keine früheren Wochen. Die Historie beginnt, sobald ein Plan den nächsten ablöst.
         </div>
       )}
 
       {entries?.map((entry) => (
-        <section key={entry.appliedAt} className="history-week">
-          <h2 className="history-head">{appliedFrom(entry.appliedAt)}</h2>
-          {entry.items.map((item, i) => {
-            const url = recipeUrl(item.link);
-            return (
+        <section key={entry.appliedAt} className="section">
+          <h2>{appliedFrom(entry.appliedAt)}</h2>
+          <div className="history-week">
+            {entry.items.map((item, i) => (
               <div key={i} className="history-row">
-                <span className="history-name">
-                  {item.slotType === "breakfast" ? "🌅 " : ""}
-                  {item.name}
-                </span>
-                {/* The same handle as on the plan card (ticket 10): no link,
+                <Swatch motif={motifOf(item.name)} />
+                <span>{item.name}</span>
+                {/* The same handle as on the plan tile (ticket 10): no link,
                     no button. */}
-                {url && (
-                  <a
-                    className="icon-button"
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Rezept öffnen: ${item.name}`}
-                    title="Rezept öffnen"
-                  >
-                    ↗
-                  </a>
-                )}
+                <OpenRecipe dish={item} className="round" />
               </div>
-            );
-          })}
+            ))}
+          </div>
         </section>
       ))}
     </div>

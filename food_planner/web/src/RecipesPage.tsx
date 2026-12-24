@@ -1,8 +1,12 @@
 // The recipe list: search, filter chips, one row per recipe. What it shows
 // comes in as props — loading and the editor stay in App.
-import { useState } from "react";
-import { SeasonBadges } from "./SeasonBadges.tsx";
-import { activeCategory, totalCategory, type Recipe, type Settings } from "./api.ts";
+import { useEffect, useRef, useState } from "react";
+import type { Recipe } from "./api.ts";
+import { RecipeRow } from "./Dish.tsx";
+import { Icon } from "./icons.tsx";
+import { cookedLabel } from "./numbers.ts";
+import { searchRecipes, SORTS, sortRecipes, type Sort } from "./search.ts";
+import { recall, remember } from "./storage.ts";
 
 type Filter = "all" | "main" | "breakfast" | "archive";
 
@@ -13,9 +17,16 @@ const FILTERS: [Filter, string][] = [
   ["archive", "Archiv"],
 ];
 
+const SORT_LABELS: Record<Sort, string> = {
+  name: "A–Z",
+  overdue: "Lange nicht gekocht",
+  quick: "Schnell zuerst",
+};
+
+const isSort = (value: unknown): value is Sort => SORTS.includes(value as Sort);
+
 export function RecipesPage(props: {
   recipes: Recipe[];
-  settings: Settings;
   /** The recipe just saved — highlighted so it can be found again. */
   fresh: number | null;
   onNew: () => void;
@@ -23,16 +34,26 @@ export function RecipesPage(props: {
   /** The unit list is maintained from here — it is what the recipes point at. */
   onUnits: () => void;
 }) {
-  const { recipes, settings, fresh, onNew, onOpen, onUnits } = props;
+  const { recipes, fresh, onNew, onOpen, onUnits } = props;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<Sort>(() => recall("recipe-sort", isSort) ?? "name");
 
-  const visible = recipes
+  const pool = recipes
     .filter((r) => (filter === "archive" ? r.archived : !r.archived))
-    .filter((r) =>
-      filter === "main" || filter === "breakfast" ? r.type === filter : true,
-    )
-    .filter((r) => r.name.toLowerCase().includes(search.trim().toLowerCase()));
+    .filter((r) => (filter === "main" || filter === "breakfast" ? r.type === filter : true));
+  const visible = searchRecipes(sortRecipes(pool, sort), search);
+
+  // A new recipe lands wherever the alphabet puts it, which on a long list is
+  // off the screen.
+  const shown = useRef<number | null>(null);
+  useEffect(() => {
+    const row = fresh === shown.current ? null : document.querySelector(`[data-recipe="${fresh}"]`);
+    if (!row) return;
+    // Once: later reads of the list leave the page where it was scrolled to.
+    shown.current = fresh;
+    row.scrollIntoView({ block: "nearest" });
+  }, [fresh, recipes]);
 
   return (
     <div className="page">
@@ -43,66 +64,80 @@ export function RecipesPage(props: {
             Einheiten
           </button>
           <button className="primary" onClick={onNew}>
-            ＋ Neu
+            <Icon name="plus" /> Neu
           </button>
         </div>
       </div>
 
       <input
         className="search"
-        placeholder="Rezept suchen"
+        type="search"
+        placeholder="Rezept oder Zutat suchen"
+        aria-label="Rezept oder Zutat suchen"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
 
       <div className="chips">
         {FILTERS.map(([key, label]) => (
-          <button key={key} className={filter === key ? "on" : ""} onClick={() => setFilter(key)}>
+          <button
+            key={key}
+            className={filter === key ? "on" : ""}
+            aria-pressed={filter === key}
+            onClick={() => setFilter(key)}
+          >
             {label}
           </button>
         ))}
       </div>
 
-      <div className="count">
-        {visible.length} {visible.length === 1 ? "Rezept" : "Rezepte"}
+      <div className="list-head">
+        <span className="count">
+          {visible.length} {visible.length === 1 ? "Rezept" : "Rezepte"}
+        </span>
+        <select
+          aria-label="Sortieren"
+          value={sort}
+          onChange={(e) => {
+            const picked = e.target.value as Sort;
+            setSort(picked);
+            remember("recipe-sort", picked);
+          }}
+        >
+          {SORTS.map((key) => (
+            <option key={key} value={key}>
+              {SORT_LABELS[key]}
+            </option>
+          ))}
+        </select>
       </div>
 
-      {visible.map((r) => (
-        <button
-          key={r.id}
-          className={"recipe-row" + (fresh === r.id ? " fresh" : "")}
-          onClick={() => onOpen(r)}
-        >
-          <div className="recipe-main">
-            <b>
-              {r.type === "breakfast" ? "🌅 " : ""}
-              {r.name}
-            </b>
-            <div className="badges">
-              <span className={"badge " + activeCategory(r.activeMin, settings)}>
-                ⚒ {r.activeMin}
-              </span>
-              <span className={"badge " + totalCategory(r.totalMin, settings)}>
-                ⏱ {r.totalMin}
-              </span>
-              <span className="badge">{r.servings} Port.</span>
-              <span className="badge">
-                {r.ingredients.length} {r.ingredients.length === 1 ? "Zutat" : "Zutaten"}
-              </span>
-              {/* All of them, so the boost the generator gives this row reads as
-                  a reason rather than as luck. */}
-              <SeasonBadges seasons={r.seasons} />
-            </div>
-          </div>
-          <span className="chevron">›</span>
-        </button>
-      ))}
+      <div className="recipe-list">
+        {visible.map(({ recipe, via }) => (
+          <RecipeRow
+            key={recipe.id}
+            recipe={recipe}
+            note={[
+              recipe.type === "breakfast" && "Frühstück",
+              via.length > 0 ? `mit ${via.join(", ")}` : cookedLabel(recipe.weeksSinceCooked),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            className={fresh === recipe.id ? "fresh" : ""}
+            onClick={() => onOpen(recipe)}
+          />
+        ))}
+      </div>
 
       {visible.length === 0 && (
         <div className="empty">
           {recipes.length === 0
-            ? "Noch keine Rezepte. Leg mit „＋ Neu“ das erste an."
-            : "Nichts gefunden."}
+            ? "Noch keine Rezepte. Leg mit „Neu“ das erste an, am schnellsten mit einem Cookidoo-Link."
+            : search.trim()
+              ? `Nichts gefunden zu „${search.trim()}“.`
+              : filter === "archive"
+                ? "Das Archiv ist leer."
+                : "Hier gibt es noch kein Rezept."}
         </div>
       )}
     </div>

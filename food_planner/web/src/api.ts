@@ -63,6 +63,8 @@ export interface Recipe {
   ingredients: RecipeIngredient[];
   /** Inherited from the ingredients, minus what the recipe drops, plus what it adds. */
   seasons: RecipeSeason[];
+  /** Whole weeks since it was last in a plan: 0 for this week, null for never. */
+  weeksSinceCooked: number | null;
 }
 
 export interface RecipeInput {
@@ -114,6 +116,8 @@ export interface SlotRequest {
 /** A filled slot. The filter stays with it so a single card can be re-rolled. */
 export interface DraftSlot extends SlotRequest {
   recipe: Recipe;
+  /** Picked by hand, so the filter has no say in it. */
+  byHand?: boolean;
 }
 
 /**
@@ -148,8 +152,11 @@ export interface PlanEntry {
 }
 
 export interface PlanItem {
+  id: number;
   slotType: RecipeType;
   recipe: Recipe;
+  /** Already eaten — a note for the household, the rotation doesn't read it. */
+  done: boolean;
 }
 
 /**
@@ -160,6 +167,8 @@ export interface PlanItem {
 export interface WeekPlan {
   /** ISO week, e.g. `'2026-W32'` — rotation metadata, never shown. */
   week: string;
+  /** Applying another plan now would replace this one, list and all. */
+  thisWeek: boolean;
   /** When the plan was applied, UTC, `'2026-08-14 18:03:12'` — its name in the UI. */
   appliedAt: string;
   items: PlanItem[];
@@ -173,7 +182,8 @@ export interface PlanDish {
   name: string;
   /** Set when it came from a pasted Cookidoo link. */
   link: string | null;
-  ingredients: { ingredientId: number; name: string; amount: number; unit: string }[];
+  done: boolean;
+  ingredients: { ingredientId: number; name: string; amount: number; unitId: number; unit: string }[];
 }
 
 export interface DishInput {
@@ -275,18 +285,32 @@ export interface WeeklyLine {
   unitId: number;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    headers: init?.body ? { "content-type": "application/json" } : undefined,
-  });
-  if (res.status === 422) {
-    throw new ValidationError(((await res.json()) as { errors: FieldError[] }).errors);
+/** Past this a request counts as lost: in a store it would hang there for minutes. */
+const TIMEOUT_MS = 12_000;
+/** The server itself has to ask someone else first — Cookidoo or Home Assistant. */
+const SLOW_MS = 45_000;
+
+async function request<T>(path: string, init?: RequestInit, timeout = TIMEOUT_MS): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...init,
+      signal: AbortSignal.timeout(timeout),
+      headers: init?.body ? { "content-type": "application/json" } : undefined,
+    });
+  } catch {
+    // The browser's own words are English and say nothing more than this.
+    throw new Error("Keine Verbindung zum Server.");
   }
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string; needsList?: boolean };
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      errors?: FieldError[];
+      needsList?: boolean;
+    };
+    if (body.errors) throw new ValidationError(body.errors);
     if (body.needsList) throw new BringListMissing(body.error);
-    throw new Error(body.error ?? `HTTP ${res.status}`);
+    throw new Error(body.error ?? `Der Server meldet einen Fehler (${res.status}).`);
   }
   return (await res.json()) as T;
 }
@@ -348,11 +372,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ archived }),
     }),
+  /** Only for a recipe that never stood in a plan; the server refuses the rest. */
+  deleteRecipe: (id: number) => request<unknown>(`api/recipes/${id}`, { method: "DELETE" }),
   importCookidoo: (url: string) =>
-    request<CookidooImport>("api/import/cookidoo", {
-      method: "POST",
-      body: JSON.stringify({ url }),
-    }),
+    request<CookidooImport>(
+      "api/import/cookidoo",
+      { method: "POST", body: JSON.stringify({ url }) },
+      SLOW_MS,
+    ),
   // What has been shown is the browser's business, not the server's: the draft
   // is never stored there, so the list of seen recipes starts here and travels
   // back with every re-roll.
@@ -372,12 +399,18 @@ export const api = {
   plan: () => request<WeekPlan | null>("api/plan"),
   /** The plans before the current one, newest first. */
   planHistory: () => request<HistoryEntry[]>("api/plan/history"),
-  apply: (items: PlanEntry[]) =>
-    request<Applied>("api/plan", { method: "POST", body: JSON.stringify({ items }) }),
+  /** `knownPlan`: the `appliedAt` on the screen, so that no unseen plan is replaced. */
+  apply: (items: PlanEntry[], knownPlan: string | null) =>
+    request<Applied>("api/plan", { method: "POST", body: JSON.stringify({ items, knownPlan }) }),
   // Both answer like applying: the dish stands on the plan, its line items on
   // the list.
   addDish: (input: DishInput) =>
     request<Applied>("api/plan/dishes", { method: "POST", body: JSON.stringify(input) }),
+  // Eaten or still to come. Answers with the plan alone, the list isn't touched.
+  setItemDone: (id: number, done: boolean) =>
+    request<WeekPlan>(`api/plan/items/${id}`, { method: "PATCH", body: JSON.stringify({ done }) }),
+  setDishDone: (id: number, done: boolean) =>
+    request<WeekPlan>(`api/plan/dishes/${id}`, { method: "PATCH", body: JSON.stringify({ done }) }),
   removeDish: (id: number) => request<Applied>(`api/plan/dishes/${id}`, { method: "DELETE" }),
   shopping: () => request<ShoppingList | null>("api/shopping"),
   // Every write answers with the whole list, so the screen never shows a state
@@ -399,10 +432,14 @@ export const api = {
     request<WeeklyItem[]>(`api/weekly/${id}`, { method: "PUT", body: JSON.stringify(line) }),
   removeWeekly: (id: number) => request<WeeklyItem[]>(`api/weekly/${id}`, { method: "DELETE" }),
   /** The Bring lists Home Assistant knows, and the one chosen so far. */
-  bringLists: () => request<{ lists: BringList[]; selected: string | null }>("api/bring/lists"),
+  bringLists: () => request<{ lists: BringList[]; selected: string | null }>("api/bring/lists", undefined, SLOW_MS),
   /** Sends what isn't in Bring yet; `listId` chooses the list and is remembered. */
   sendToBring: (listId?: string) =>
-    request<BringSent>("api/bring/send", { method: "POST", body: JSON.stringify({ listId }) }),
+    request<BringSent>(
+      "api/bring/send",
+      { method: "POST", body: JSON.stringify({ listId }) },
+      SLOW_MS,
+    ),
   // Filing an ingredient into a category answers with the list as well: it is
   // set from the ⋯ menu, and the line is under its new heading right after.
   setCategory: (ingredientId: number, category: string) =>
@@ -469,6 +506,12 @@ export function isCookidooLink(raw: string): boolean {
 }
 
 export type TimeCategory = "quick" | "medium" | "long";
+
+export const CATEGORY_LABELS: Record<TimeCategory, string> = {
+  quick: "schnell",
+  medium: "mittel",
+  long: "lang",
+};
 
 export function activeCategory(min: number, s: Settings): TimeCategory {
   return min <= s.active_quick_max ? "quick" : min <= s.active_medium_max ? "medium" : "long";

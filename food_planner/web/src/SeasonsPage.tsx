@@ -9,7 +9,11 @@
 // app where an ingredient gets its season.
 import { useState } from "react";
 import { api, message, type Ingredient, type Season } from "./api.ts";
+import { Swatch } from "./Motif.tsx";
+import { motifOf } from "./motif.ts";
+import { matches } from "./search.ts";
 import { covers, monthName, MONTH_INITIALS, MONTHS, periodLabel } from "./year.ts";
+import { Banner } from "./Subpage.tsx";
 
 type View = "year" | "ingredients";
 
@@ -39,24 +43,25 @@ export function SeasonsPage(props: {
   };
 
   return (
-    <div className="page">
+    <div className="page narrow">
       <div className="page-head">
         <h1>Saison</h1>
       </div>
 
       <div className="chips">
-        <button className={view === "year" ? "on" : ""} onClick={() => setView("year")}>
+        <button className={view === "year" ? "on" : ""} aria-pressed={view === "year"} onClick={() => setView("year")}>
           Jahr
         </button>
         <button
           className={view === "ingredients" ? "on" : ""}
+          aria-pressed={view === "ingredients"}
           onClick={() => setView("ingredients")}
         >
           Zutaten
         </button>
       </div>
 
-      {error && <div className="banner">{error}</div>}
+      {error && <Banner>{error}</Banner>}
 
       {/* Above the toggle, so a forgotten season is seen from either view — and
           only here: a banner in the plan area would ask for administration in
@@ -120,12 +125,12 @@ function SuggestionCard(props: {
 
   if (season.due === "off") {
     return (
-      <div className="suggest over">
+      <div className="season-ask">
         <div>
           <b>{season.name} ausschalten?</b>
           <div className="hint">Der Zeitraum {period} ist vorbei.</div>
         </div>
-        <div className="suggest-buttons">
+        <div className="season-ask-buttons">
           <button className="primary" onClick={() => onSwitch(false)}>
             Ausschalten
           </button>
@@ -135,14 +140,14 @@ function SuggestionCard(props: {
   }
 
   return (
-    <div className="suggest">
+    <div className="season-ask">
       <div>
         <b>{season.name} einschalten?</b>
         <div className="hint">
           Es ist {monthName(currentMonth())} — der Zeitraum ist {period}.
         </div>
       </div>
-      <div className="suggest-buttons">
+      <div className="season-ask-buttons">
         <button className="bar-link" onClick={onDecline}>
           Heuer nicht
         </button>
@@ -179,7 +184,11 @@ function YearView(props: { seasons: Season[]; onToggle: (season: Season) => void
 
         {seasons.map((season) => (
           <div className="year-row" key={season.id}>
-            <span className="year-name">{season.name}</span>
+            <span className="year-name">
+              <Swatch motif={motifOf(season.name)} />
+              {/* The one place these compounds may break. */}
+              {season.name.replace(/saison$/, "\u00adsaison")}
+            </span>
             {/* The bar is the switch (SPEC "Der Balken ist der Schalter"), so
                 the whole row of cells is one button. The cells only show the
                 stored period — they never switch anything. */}
@@ -231,14 +240,16 @@ function AssignView(props: {
   // By name, not by how often an ingredient is cooked with: this table is read
   // by looking up a word, unlike the autocomplete it comes from.
   const found = ingredients
-    .filter((ingredient) => ingredient.name.toLowerCase().includes(search.trim().toLowerCase()))
+    .filter((ingredient) => matches(ingredient.name, search))
     .toSorted((a, b) => a.name.localeCompare(b.name, "de"));
 
   return (
     <>
       <input
         className="search"
+        type="search"
         placeholder="Zutat suchen"
+        aria-label="Zutat suchen"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
@@ -250,6 +261,7 @@ function AssignView(props: {
       <div className="rows">
         {found.map((ingredient) => (
           <div className="assign-row" key={ingredient.id}>
+            <Swatch motif={motifOf(ingredient.name)} />
             <span>{ingredient.name}</span>
             <select
               value={ingredient.seasonId ?? ""}

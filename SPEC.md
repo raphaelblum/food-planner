@@ -141,15 +141,29 @@ Rezepte pro Plan).
 1. Der Generator zeigt einen **Plan-Entwurf**.
 2. Pro Gericht: **„Neu würfeln“** (zieht mit denselben Filtern/Gewichten neu,
    Saison-Regeln eingeschlossen; bereits gezeigte Rezepte kommen in diesem
-   Entwurf nicht wieder) oder **„Manuell ersetzen“** (freie Wahl aus der
-   Rezeptliste, darf auch die 2-Wochen-Sperre und die Saison ignorieren).
+   Entwurf nicht wieder), **„Manuell ersetzen“** (freie Wahl aus der
+   Rezeptliste, darf auch die 2-Wochen-Sperre und die Saison ignorieren) oder
+   **„Weglassen“**. Ein weiteres Gericht oder das Frühstück kommt mit „＋“ dazu,
+   gewählt oder gewürfelt; „Alle neu“ würfelt den ganzen Entwurf noch einmal.
+   Passt ein Gericht nicht zum Filter seines Slots (Fallback in Schritt 5 der
+   Auswahl), sagt die Karte das.
 3. **„Plan übernehmen“** macht den Entwurf zum Plan der Woche und erzeugt die
    Einkaufsliste.
 4. **Übernahme = gekocht:** Beim Übernehmen wird pro Gericht ein Koch-Event
    (Rezept + Woche) geschrieben. Es gibt keine nachträgliche
    „doch nicht gekocht“-Korrektur.
 5. Erneutes Übernehmen in derselben Woche **ersetzt** den bestehenden Plan;
-   dessen Koch-Events werden zurückgenommen.
+   dessen Koch-Events werden zurückgenommen. Weil dabei Einkaufsliste, Häkchen
+   und eigene Gerichte mitgehen, fragt die App vorher nach.
+6. Der Entwurf bleibt im Browser, auch über ein Neuladen hinweg, höchstens
+   sieben Tage. Übernimmt das andere Handy inzwischen einen Plan, verfällt er.
+
+### Schon gekocht
+
+Jedes Gericht des laufenden Plans lässt sich als **gekocht** markieren und
+wieder zurücknehmen, eigene Gerichte eingeschlossen. Es rutscht dann ans Ende
+und verblasst, damit beide sehen, was noch da ist. Die Markierung liegt am
+Server und ist **reine Notiz**: Für die Rotation zählt weiter die Übernahme.
 
 ### Eigene Gerichte
 
@@ -325,6 +339,8 @@ Rest des Kapitels steht ohne es.
     auf zwei Handys sinnvoll).
   - **Streichen** vor dem Einkauf („haben wir noch daheim“).
   - **Manuelle Freitext-Einträge** für Nicht-Rezept-Artikel („Klopapier“).
+    Nennt der Text eine bekannte Zutat („Milch“), steht er in deren Regal,
+    sonst unter „Sonstiges“.
   - **Nie einkaufen** — das dauerhafte Streichen, an der Zutat statt an der
     Zeile: Was immer daheim ist (Wasser) oder nicht gegessen wird (Koriander),
     kommt in keiner Woche auf die Liste. Im Rezept bleibt die Zutat stehen.
@@ -342,6 +358,13 @@ Rest des Kapitels steht ohne es.
     Änderungen auf der Seite wirken sofort auf die laufende Liste. Ohne Plan
     werden sie nur gespeichert und kommen mit dem ersten. „Nie einkaufen“
     gewinnt; die Seite zeigt so eine Zeile mit einem Hinweis.
+- **Zwei Handys, schlechter Empfang:** Ein Haken wirkt sofort und wird im
+  Hintergrund gespeichert; misslingt das, springt er zurück und die App sagt es.
+  Die Haken des anderen Handys kommen von selbst, spätestens nach zehn Sekunden.
+- **Die Liste ordnet sich erst um, wenn kurz nichts mehr getippt wird.** Rutschte
+  jede Zeile einzeln weg, träfe der nächste Griff die falsche.
+- **Ein geändertes Rezept ändert die laufende Liste nicht** — sie ist vielleicht
+  schon halb eingekauft. Beim Speichern steht das dabei.
 - **Kein Vorrats-Inventar** — bewusst entschieden; das Streichen deckt den
   Bedarf. „Nie einkaufen“ ist keines: keine Mengen, kein Bestand.
 
@@ -358,6 +381,20 @@ Rest des Kapitels steht ohne es.
 Entschieden in den Prototypen zu WF-005 und WF-006 (Details und Begründung
 dort):
 
+- **„Markt“ als Gestaltung** (24.12.2026): Jedes Gericht trägt Farbe und Bild
+  seiner Hauptzutat, am Plan als Kachel, in Listen als kleines Feld. Das Motiv
+  wird aus Name und Zutaten **erraten und nirgends gespeichert** (`motif.ts`),
+  damit niemand Bilder pflegen muss; Unbekanntes bekommt einen Teller. Alles
+  rund um die Gerichte bleibt schlicht. Hell und dunkel folgen dem Gerät.
+- Ein Tipp auf ein Gericht zeigt **Zutaten, Notizen und Portionen**; der Pfeil
+  in der Ecke öffnet das Original-Rezept direkt.
+- Die Zeiten stehen in Worten („50 min, davon 25 Arbeit“). Die Zeit-Kategorien
+  erscheinen nur, wo sie etwas bewirken: bei den Filtern und im Editor.
+- Die **Rezeptliste** findet auch über Zutaten und sortiert nach Name, nach
+  längster Pause oder nach Dauer. Jede Zeile sagt, wann zuletzt gekocht wurde.
+- Die App öffnet dort, wo man sie verlassen hat. **Zurück-Taste und Escape**
+  schließen, was oben liegt. Was sich zurückholen lässt, bietet
+  „Rückgängig“ an; angefangene Eingaben gehen nicht ohne Nachfrage verloren.
 - Vier Bereiche — **Plan, Einkauf, Rezepte, Saison**. Am Handy als Tab-Leiste
   unten, am Desktop ab 900 px als Seitenleiste; dieselbe Struktur, eine Media
   Query. Der Saison-Bereich kam mit WF-007 dazu (siehe [Saison](#saison)).

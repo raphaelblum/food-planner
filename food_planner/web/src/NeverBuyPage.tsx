@@ -5,6 +5,9 @@
 // shopping list, like the units over the recipes.
 import { useEffect, useState } from "react";
 import { api, message, type Ingredient } from "./api.ts";
+import { Icon } from "./icons.tsx";
+import { matches as contains } from "./search.ts";
+import { Banner, Subpage } from "./Subpage.tsx";
 
 /** How many matches the search offers at once — it is a lookup, not a browse. */
 const MATCHES = 8;
@@ -39,87 +42,79 @@ export function NeverBuyPage(props: {
 
   const byName = (a: Ingredient, b: Ingredient) => a.name.localeCompare(b.name, "de");
   const never = ingredients.filter((i) => i.neverBuy).toSorted(byName);
-  const term = search.trim().toLowerCase();
+  const term = search.trim();
   const matches = term
     ? ingredients
-        .filter((i) => !i.neverBuy && i.name.toLowerCase().includes(term))
+        .filter((i) => !i.neverBuy && contains(i.name, term))
         .toSorted(byName)
         .slice(0, MATCHES)
     : [];
 
   return (
-    <div className="editor">
-      <div className="editor-bar">
-        <button className="bar-link" onClick={onClose}>
-          Zurück
-        </button>
-        <b>Nie einkaufen</b>
-        <span />
+    <Subpage title="Nie einkaufen" onBack={onClose}>
+      {error && <Banner>{error}</Banner>}
+
+      <div className="hint">
+        Diese Zutaten kommen nie auf die Einkaufsliste. Im Rezept stehen sie weiter.
       </div>
 
-      <div className="editor-body">
-        {error && <div className="banner">{error}</div>}
-
-        <div className="hint">
-          Diese Zutaten kommen nie auf die Einkaufsliste. Im Rezept stehen sie weiter.
+      {never.length > 0 ? (
+        <div className="rows">
+          {never.map((ingredient) => (
+            <div className="unit-row" key={ingredient.id}>
+              <span className="unit-name">{ingredient.name}</span>
+              <button
+                className="remove"
+                aria-label={`Wieder einkaufen: ${ingredient.name}`}
+                title="Wieder einkaufen"
+                onClick={() => void write(() => api.setNeverBuy(ingredient.id, false))}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+          ))}
         </div>
+      ) : (
+        <div className="empty">
+          Noch keine. Am schnellsten geht es im ⋯-Menü einer Zeile auf der Einkaufsliste.
+        </div>
+      )}
 
-        {never.length > 0 ? (
-          <div className="rows">
-            {never.map((ingredient) => (
-              <div className="unit-row" key={ingredient.id}>
-                <span className="unit-name">{ingredient.name}</span>
-                <button
-                  className="remove"
-                  aria-label={`Wieder einkaufen: ${ingredient.name}`}
-                  title="Wieder einkaufen"
-                  onClick={() => void write(() => api.setNeverBuy(ingredient.id, false))}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="empty">
-            Noch keine. Am schnellsten geht es im ⋯-Menü einer Zeile auf der Einkaufsliste.
-          </div>
-        )}
+      <input
+        className="search"
+        type="search"
+        placeholder="Zutat hinzufügen"
+        aria-label="Zutat hinzufügen"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
 
-        <input
-          className="search"
-          placeholder="Zutat hinzufügen"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+      {matches.length > 0 && (
+        <div className="rows">
+          {matches.map((ingredient) => (
+            <div className="unit-row" key={ingredient.id}>
+              <span className="unit-name">{ingredient.name}</span>
+              <button
+                className="remove"
+                aria-label={`Nie einkaufen: ${ingredient.name}`}
+                title="Nie einkaufen"
+                onClick={() => {
+                  setSearch("");
+                  void write(() => api.setNeverBuy(ingredient.id, true));
+                }}
+              >
+                <Icon name="plus" size={18} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
-        {matches.length > 0 && (
-          <div className="rows">
-            {matches.map((ingredient) => (
-              <div className="unit-row" key={ingredient.id}>
-                <span className="unit-name">{ingredient.name}</span>
-                <button
-                  className="remove"
-                  aria-label={`Nie einkaufen: ${ingredient.name}`}
-                  title="Nie einkaufen"
-                  onClick={() => {
-                    setSearch("");
-                    void write(() => api.setNeverBuy(ingredient.id, true));
-                  }}
-                >
-                  ＋
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Ingredients come into being with the recipes, so only those can be
-            marked — a name typed here alone would be a row nothing uses. */}
-        {term && matches.length === 0 && (
-          <div className="hint">Keine Zutat gefunden. Zutaten entstehen mit den Rezepten.</div>
-        )}
-      </div>
-    </div>
+      {/* Ingredients come into being with the recipes, so only those can be
+          marked — a name typed here alone would be a row nothing uses. */}
+      {term && matches.length === 0 && (
+        <div className="hint">Keine Zutat gefunden. Zutaten entstehen mit den Rezepten.</div>
+      )}
+    </Subpage>
   );
 }
