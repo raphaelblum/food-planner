@@ -4,9 +4,10 @@
 // are added to a plan that already stands, so their lines go onto the list the
 // plan wrote when it was applied.
 import type { DatabaseSync } from "node:sqlite";
-import { inTransaction } from "./db.ts";
+import { freshId, inTransaction } from "./db.ts";
 import { httpMessage } from "./http.ts";
 import { ensureIngredient, type IngredientInput } from "./recipes.ts";
+import { requireUnits } from "./units.ts";
 import { addDishLines, currentPlanId, removeDishLines } from "./shopping.ts";
 
 export interface DishInput {
@@ -21,7 +22,9 @@ export interface PlanDish {
   id: number;
   name: string;
   link: string | null;
-  ingredients: { ingredientId: number; name: string; amount: number; unit: string }[];
+  /** Already eaten, like `PlanItem.done`. */
+  done: boolean;
+  ingredients: { ingredientId: number; name: string; amount: number; unitId: number; unit: string }[];
 }
 
 /**
@@ -37,6 +40,8 @@ export function addDish(db: DatabaseSync, input: DishInput): void {
     throw httpMessage(400, "Eine Zutatenzeile ist unvollständig.");
   }
 
+  requireUnits(db, ingredients);
+
   // Without a plan there is no list for the line items to go on.
   const planId = currentPlanId(db);
   if (planId === null) throw httpMessage(409, "Es gibt noch keinen Plan.");
@@ -48,10 +53,10 @@ export function addDish(db: DatabaseSync, input: DishInput): void {
     // Stored as typed, like a recipe's link: the web side's `recipeUrl` makes
     // an address of it or nothing.
     const link = input.link?.trim() || null;
-    const res = db
-      .prepare("INSERT INTO plan_dishes (plan_id, name, link, position) VALUES (?, ?, ?, ?)")
-      .run(planId, name, link, next);
-    const dishId = Number(res.lastInsertRowid);
+    const dishId = freshId(db, "plan_dishes");
+    db.prepare(
+      "INSERT INTO plan_dishes (id, plan_id, name, link, position) VALUES (?, ?, ?, ?, ?)",
+    ).run(dishId, planId, name, link, next);
 
     const insert = db.prepare(
       `INSERT INTO plan_dish_ingredients (dish_id, ingredient_id, amount, unit_id, position)
@@ -74,7 +79,7 @@ export function removeDish(db: DatabaseSync, id: number): void {
   const dish = db.prepare("SELECT plan_id AS planId FROM plan_dishes WHERE id = ?").get(id) as
     | { planId: number }
     | undefined;
-  if (!dish) throw httpMessage(404, `unknown dish ${id}`);
+  if (!dish) throw httpMessage(404, "Das Gericht steht nicht mehr im Plan.");
   if (dish.planId !== currentPlanId(db)) {
     throw httpMessage(409, "Das Gericht gehört zu einem früheren Plan.");
   }
@@ -88,12 +93,12 @@ export function removeDish(db: DatabaseSync, id: number): void {
 /** The one-off dishes of a plan, in the order they were added. */
 export function listDishes(db: DatabaseSync, planId: number): PlanDish[] {
   const dishes = db
-    .prepare("SELECT id, name, link FROM plan_dishes WHERE plan_id = ? ORDER BY position, id")
-    .all(planId) as unknown as { id: number; name: string; link: string | null }[];
+    .prepare("SELECT id, name, link, done FROM plan_dishes WHERE plan_id = ? ORDER BY position, id")
+    .all(planId) as unknown as { id: number; name: string; link: string | null; done: number }[];
   const rows = db
     .prepare(
       `SELECT di.dish_id AS dishId, di.ingredient_id AS ingredientId, i.name,
-              di.amount, u.name AS unit
+              di.amount, di.unit_id AS unitId, u.name AS unit
          FROM plan_dish_ingredients di
          JOIN plan_dishes d ON d.id = di.dish_id
          JOIN ingredients i ON i.id = di.ingredient_id
@@ -105,6 +110,7 @@ export function listDishes(db: DatabaseSync, planId: number): PlanDish[] {
 
   return dishes.map((dish) => ({
     ...dish,
+    done: dish.done === 1,
     ingredients: rows
       .filter((row) => row.dishId === dish.id)
       .map(({ dishId: _, ...ingredient }) => ingredient),

@@ -6,7 +6,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { readSettings } from "./db.ts";
 import { listRecipes, type Recipe, type RecipeType } from "./recipes.ts";
-import { weeksSince } from "./weeks.ts";
 
 export type TimeCategory = "quick" | "medium" | "long";
 
@@ -243,36 +242,16 @@ function age(candidate: Candidate): number {
  * the inactive partner, and a recipe without a season is always in.
  */
 function readPool(db: DatabaseSync, type: RecipeType, now: Date): Pool {
-  const lastCooked = lastCookedWeeks(db, now);
-  const ofType = listRecipes(db).filter(
+  const ofType = listRecipes(db, now).filter(
     (recipe) => recipe.type === type && !recipe.archived,
   );
   const inSeason = ofType.filter(
     (recipe) => !seasonal(recipe) || recipe.seasons.every((season) => season.active),
   );
   return {
-    candidates: inSeason.map((recipe) => ({
-      recipe,
-      weeksSince: lastCooked.get(recipe.id) ?? null,
-    })),
+    candidates: inSeason.map((recipe) => ({ recipe, weeksSince: recipe.weeksSinceCooked })),
     outOfSeason: ofType.length - inSeason.length,
   };
-}
-
-/** Per recipe the most recent cook event, as a distance in weeks from now. */
-function lastCookedWeeks(db: DatabaseSync, now: Date): Map<number, number> {
-  const rows = db
-    .prepare("SELECT recipe_id AS recipeId, week FROM cook_events")
-    .all() as unknown as { recipeId: number; week: string }[];
-
-  const weeks = new Map<number, number>();
-  for (const row of rows) {
-    const since = weeksSince(row.week, now);
-    if (since === null) continue;
-    const known = weeks.get(row.recipeId);
-    if (known === undefined || since < known) weeks.set(row.recipeId, since);
-  }
-  return weeks;
 }
 
 function readRules(db: DatabaseSync): Rules {

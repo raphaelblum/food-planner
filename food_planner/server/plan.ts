@@ -4,11 +4,16 @@
 // the next one is applied (issue 09) — the real rhythm is the shopping cycle,
 // not the calendar week, so the ISO week is rotation metadata and nothing else.
 import type { DatabaseSync } from "node:sqlite";
-import { inTransaction } from "./db.ts";
+import { freshId, inTransaction } from "./db.ts";
 import { listDishes, type PlanDish } from "./dishes.ts";
 import { httpMessage } from "./http.ts";
 import { listRecipes, type Recipe, type RecipeType } from "./recipes.ts";
-import { sweepDoneManualLines, writeShoppingList, writeWeeklyLines } from "./shopping.ts";
+import {
+  currentPlanId,
+  sweepDoneManualLines,
+  writeShoppingList,
+  writeWeeklyLines,
+} from "./shopping.ts";
 import { isoWeek } from "./weeks.ts";
 
 /** A dish of the draft, as it is handed over for applying. */
@@ -19,13 +24,21 @@ export interface PlanEntry {
 
 /** A dish of a stored plan, with the recipe read back for the plan view. */
 export interface PlanItem {
+  id: number;
   slotType: RecipeType;
   recipe: Recipe;
+  /** Already eaten. A note for the household, the rotation doesn't read it. */
+  done: boolean;
 }
 
 export interface WeekPlan {
   /** ISO week, e.g. `'2026-W32'`. Feeds the rotation; the UI shows `appliedAt`. */
   week: string;
+  /**
+   * Whether applying another plan now would replace this one instead of
+   * following it — its list, ticks and one-off dishes would go with it.
+   */
+  thisWeek: boolean;
   /** When the plan was applied, UTC, `'2026-08-14 18:03:12'` — its name in the UI. */
   appliedAt: string;
   items: PlanItem[];
@@ -47,10 +60,22 @@ export interface HistoryEntry {
  * cooked (SPEC "Entwurf → Übernahme"). Applying twice in the same week doesn't
  * add a second plan, it replaces the first one — that way a correction doesn't
  * count the same week's dishes twice in the rotation.
+ *
+ * `knownPlan` is the `appliedAt` of the plan the asking phone has on its screen,
+ * null for none. If another one stands by now, nothing is replaced: whoever is
+ * asking has never seen it.
  */
-export function applyPlan(db: DatabaseSync, entries: PlanEntry[], now = new Date()): WeekPlan {
+export function applyPlan(
+  db: DatabaseSync,
+  entries: PlanEntry[],
+  now = new Date(),
+  knownPlan?: string | null,
+): WeekPlan {
   const week = isoWeek(now);
-  const items = readItems(db, entries);
+  if (knownPlan !== undefined && knownPlan !== (currentPlan(db, now)?.appliedAt ?? null)) {
+    throw httpMessage(409, "Inzwischen wurde ein anderer Plan übernommen.");
+  }
+  const dishes = readEntries(db, entries, now);
   return inTransaction(db, () => {
     // Deleting the plan is enough: plan items, cook events and the shopping
     // list hang off it and go with it (schema.sql). Earlier weeks aren't
@@ -63,13 +88,21 @@ export function applyPlan(db: DatabaseSync, entries: PlanEntry[], now = new Date
       .get(planId) as { appliedAt: string };
 
     const item = db.prepare(
-      `INSERT INTO plan_items (plan_id, recipe_id, slot_type, position)
-       VALUES (?, ?, ?, ?)`,
+      `INSERT INTO plan_items (id, plan_id, recipe_id, slot_type, position)
+       VALUES (?, ?, ?, ?, ?)`,
     );
     const event = db.prepare("INSERT INTO cook_events (recipe_id, week, plan_id) VALUES (?, ?, ?)");
-    entries.forEach((entry, i) => {
-      item.run(planId, entry.recipeId, entry.slotType, i);
-      event.run(entry.recipeId, week, planId);
+    const items = dishes.map(({ recipe, slotType }, i): PlanItem => {
+      const id = freshId(db, "plan_items");
+      item.run(id, planId, recipe.id, slotType, i);
+      event.run(recipe.id, week, planId);
+      return {
+        id,
+        slotType,
+        // Read before the cook event above was written, which made it this week's.
+        recipe: { ...recipe, weeksSinceCooked: 0 },
+        done: false,
+      };
     });
 
     // The list belongs to the same step (SPEC "Plan übernehmen … erzeugt die
@@ -82,7 +115,7 @@ export function applyPlan(db: DatabaseSync, entries: PlanEntry[], now = new Date
     // go, the still-open errands stay on the fresh list (issue 11).
     sweepDoneManualLines(db);
 
-    return { week, appliedAt, items, dishes: [] };
+    return { week, thisWeek: true, appliedAt, items, dishes: [] };
   });
 }
 
@@ -92,12 +125,16 @@ export function applyPlan(db: DatabaseSync, entries: PlanEntry[], now = new Date
  * double count the replacing exists to avoid — so it is refused here rather
  * than written and later wondered about.
  */
-function readItems(db: DatabaseSync, entries: PlanEntry[]): PlanItem[] {
-  const recipes = new Map(listRecipes(db).map((recipe) => [recipe.id, recipe]));
+function readEntries(
+  db: DatabaseSync,
+  entries: PlanEntry[],
+  now: Date,
+): { slotType: RecipeType; recipe: Recipe }[] {
+  const recipes = new Map(listRecipes(db, now).map((recipe) => [recipe.id, recipe]));
   const seen = new Set<number>();
   return entries.map((entry) => {
     const recipe = recipes.get(entry.recipeId);
-    if (!recipe) throw httpMessage(400, `unknown recipe ${entry.recipeId}`);
+    if (!recipe) throw httpMessage(400, "Ein Rezept aus dem Entwurf gibt es nicht mehr.");
     if (seen.has(entry.recipeId)) throw httpMessage(400, `recipe ${entry.recipeId} stands twice`);
     seen.add(entry.recipeId);
     return { slotType: entry.slotType, recipe };
@@ -109,7 +146,7 @@ function readItems(db: DatabaseSync, entries: PlanEntry[]): PlanItem[] {
  * across week boundaries: the dishes are cooked until the next plan takes over,
  * not until Monday (issue 09).
  */
-export function currentPlan(db: DatabaseSync): WeekPlan | null {
+export function currentPlan(db: DatabaseSync, now = new Date()): WeekPlan | null {
   const plan = db
     .prepare(
       `SELECT id, week, created_at AS appliedAt
@@ -122,22 +159,55 @@ export function currentPlan(db: DatabaseSync): WeekPlan | null {
 
   const rows = db
     .prepare(
-      `SELECT recipe_id AS recipeId, slot_type AS slotType
+      `SELECT id, recipe_id AS recipeId, slot_type AS slotType, done
          FROM plan_items
         WHERE plan_id = ?
         ORDER BY position, id`,
     )
-    .all(plan.id) as unknown as { recipeId: number; slotType: RecipeType }[];
+    .all(plan.id) as unknown as {
+    id: number;
+    recipeId: number;
+    slotType: RecipeType;
+    done: number;
+  }[];
 
   // The whole recipe, ingredients included: the plan view shows the times, and
   // the shopping list is built from the same rows.
-  const byId = new Map(listRecipes(db).map((recipe) => [recipe.id, recipe]));
+  const byId = new Map(listRecipes(db, now).map((recipe) => [recipe.id, recipe]));
   return {
     week: plan.week,
+    thisWeek: plan.week === isoWeek(now),
     appliedAt: plan.appliedAt,
-    items: rows.map((row) => ({ slotType: row.slotType, recipe: byId.get(row.recipeId)! })),
+    items: rows.map((row) => ({
+      id: row.id,
+      slotType: row.slotType,
+      recipe: byId.get(row.recipeId)!,
+      done: row.done === 1,
+    })),
     dishes: listDishes(db, plan.id),
   };
+}
+
+/**
+ * Marks a dish of the current plan as eaten, or as still to come. Stored rather
+ * than kept in the browser for the same reason as the ticks of the shopping
+ * list: two people cook from one plan. An earlier plan is history and isn't
+ * ticked any more.
+ */
+export function setDone(
+  db: DatabaseSync,
+  table: "plan_items" | "plan_dishes",
+  id: number,
+  done: boolean,
+): void {
+  const row = db.prepare(`SELECT plan_id AS planId FROM ${table} WHERE id = ?`).get(id) as
+    | { planId: number }
+    | undefined;
+  if (!row) throw httpMessage(404, "Das Gericht steht nicht mehr im Plan.");
+  if (row.planId !== currentPlanId(db)) {
+    throw httpMessage(409, "Das Gericht gehört zu einem früheren Plan.");
+  }
+  db.prepare(`UPDATE ${table} SET done = ? WHERE id = ?`).run(done ? 1 : 0, id);
 }
 
 /**

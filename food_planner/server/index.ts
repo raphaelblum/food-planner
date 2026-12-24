@@ -34,7 +34,8 @@ const server = createServer(async (req, res) => {
     } catch (err) {
       if (err instanceof HttpError) return send(res, err.status, err.payload);
       console.error(err);
-      return send(res, 500, { error: String(err) });
+      // The details are for the log; the page can only say that it went wrong.
+      return send(res, 500, { error: "Am Server ist etwas schiefgegangen." });
     }
   }
 
@@ -44,12 +45,17 @@ const server = createServer(async (req, res) => {
   const file = join(webRoot, rel === "/" ? "index.html" : rel);
   try {
     const data = await readFile(file);
-    res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
+    res.writeHead(200, {
+      "content-type": MIME[extname(file)] ?? "application/octet-stream",
+      // Vite puts a hash into every name under assets/, so those never change.
+      // The page that names them has to be asked for each time.
+      "cache-control": rel.includes("assets/") ? "max-age=31536000, immutable" : "no-cache",
+    });
     res.end(data);
   } catch {
     try {
       const html = await readFile(join(webRoot, "index.html"));
-      res.writeHead(200, { "content-type": MIME[".html"]! });
+      res.writeHead(200, { "content-type": MIME[".html"]!, "cache-control": "no-cache" });
       res.end(html);
     } catch {
       send(res, 404, { error: "frontend not built — run `npm run build`" });

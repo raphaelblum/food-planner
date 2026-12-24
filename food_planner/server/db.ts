@@ -63,6 +63,11 @@ const SETTINGS: Record<string, string> = {
 export function openDb(path = dbPath): DatabaseSync {
   mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
+  // SQLite's own lower() stops at ASCII, so „Öl" and „öl" would be two
+  // ingredients and neither would find the other's shelf.
+  db.function("fold", { deterministic: true }, (text) =>
+    typeof text === "string" ? text.toLowerCase() : text,
+  );
   db.exec(readFileSync(join(here, "schema.sql"), "utf8"));
   migrate(db);
   seed(db);
@@ -74,6 +79,21 @@ function migrate(db: DatabaseSync): void {
   migrateStandingManualLines(db);
   migrateDishLink(db);
   migrateSentToBring(db);
+  migrateDone(db);
+}
+
+/** Adds `done` to the dishes of a plan, the mark of what has been eaten. */
+function migrateDone(db: DatabaseSync): void {
+  for (const table of ["plan_items", "plan_dishes"]) {
+    const found = db
+      .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = 'done'")
+      .get(table);
+    if (!found) {
+      db.exec(
+        `ALTER TABLE ${table} ADD COLUMN done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1))`,
+      );
+    }
+  }
 }
 
 /** Adds shopping_items.sent, the mark of a line handed over to Bring. */
@@ -147,6 +167,26 @@ function migrateStandingManualLines(db: DatabaseSync): void {
     COMMIT;
   `);
   db.exec("PRAGMA foreign_keys = ON");
+}
+
+/** The last id given out; a burst of rows runs ahead of the clock. */
+let lastFreshId = 0;
+
+/**
+ * An id that was never handed out before. SQLite gives the ids of deleted rows
+ * out again, and replacing a plan deletes all of its rows: a phone that still
+ * shows the old plan would then tick whatever dish took over the id. Counted
+ * from the clock, an old id stays unknown for good.
+ */
+export function freshId(
+  db: DatabaseSync,
+  table: "plan_items" | "plan_dishes" | "shopping_items",
+): number {
+  const { last } = db.prepare(`SELECT COALESCE(MAX(id), 0) AS last FROM ${table}`).get() as {
+    last: number;
+  };
+  lastFreshId = Math.max(last + 1, lastFreshId + 1, Date.now());
+  return lastFreshId;
 }
 
 /** All or nothing: a write that spans several tables leaves none half-written. */

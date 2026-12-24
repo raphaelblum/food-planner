@@ -245,3 +245,11 @@ test("hält eine Einheit, die ein eigenes Gericht braucht", () => {
 
   assert.match(refusal(() => deleteUnit(db, packung)), /bei einem eigenen Gericht/);
 });
+
+test("a unit deleted meanwhile is refused in words", () => {
+  const db = openDb(":memory:");
+  planWithRecipe(db);
+  const dish = { name: "Suppe", ingredients: [{ name: "Petersilie", amount: 1, unitId: 999 }] };
+  assert.match(refusal(() => addDish(db, dish)), /Einheiten gibt es nicht mehr/);
+  assert.equal(currentPlan(db)!.dishes.length, 0);
+});

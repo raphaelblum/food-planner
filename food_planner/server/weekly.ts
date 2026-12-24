@@ -108,7 +108,7 @@ function readItem(
          FROM weekly_items WHERE id = ?`,
     )
     .get(id) as { ingredientId: number; amount: number; unitId: number } | undefined;
-  if (!row) throw httpMessage(404, `unknown weekly item ${id}`);
+  if (!row) throw httpMessage(404, "Das steht nicht mehr in „Jede Woche“.");
   return row;
 }
 
@@ -118,7 +118,7 @@ function check(db: DatabaseSync, input: IngredientInput): void {
     throw httpMessage(400, "Die Zeile ist unvollständig.");
   }
   if (!db.prepare("SELECT 1 FROM units WHERE id = ?").get(input.unitId)) {
-    throw httpMessage(400, `unknown unit ${input.unitId}`);
+    throw httpMessage(400, "Die Einheit gibt es nicht mehr.");
   }
 }
 
@@ -134,6 +134,6 @@ function ingredientOnce(db: DatabaseSync, name: string, ignoreId?: number): numb
         WHERE w.ingredient_id = ? AND w.id IS NOT ?`,
     )
     .get(ingredientId, ignoreId ?? null) as { name: string } | undefined;
-  if (clash) throw httpMessage(409, `„${clash.name}" steht schon in „Jede Woche".`);
+  if (clash) throw httpMessage(409, `„${clash.name}“ steht schon in „Jede Woche“.`);
   return ingredientId;
 }

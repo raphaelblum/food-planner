@@ -435,7 +435,7 @@ test("kennt keine Zeile, die es nicht gibt", () => {
   const db = emptyDb();
   listWith(db, ["Tomaten", 200, "g"]);
 
-  assert.match(refusal(() => setLineState(db, 404, { checked: true })), /404/);
+  assert.match(refusal(() => setLineState(db, 404, { checked: true })), /nicht mehr auf der Liste/);
 });
 
 test("hängt einen Freitext-Eintrag an das Ende der Liste", () => {
@@ -651,4 +651,45 @@ test("die Migration macht den Freitext des aktuellen Plans plan-los", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("files a typed entry on the shelf of the ingredient it names", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+  categorize(db, "Tomaten", "Obst & Gemüse");
+
+  addManualLine(db, "tomaten");
+  addManualLine(db, "Tomaten in der Dose");
+
+  assert.deepEqual(
+    shoppingList(db)!.groups.map((group) => [group.category, group.lines.map((l) => l.name)]),
+    [
+      ["Obst & Gemüse", ["Tomaten", "tomaten"]],
+      ["Sonstiges", ["Tomaten in der Dose"]],
+    ],
+  );
+  // Only the shelf is borrowed: it stays a typed entry, without an ingredient.
+  assert.equal(lines(db)[1]!.ingredientId, null);
+});
+
+test("umlauts are the same letter, large or small", () => {
+  const db = emptyDb();
+  listWith(db, ["Äpfel", 2, "Stück"]);
+  categorize(db, "Äpfel", "Obst & Gemüse");
+
+  addManualLine(db, "äpfel");
+  assert.deepEqual(shoppingList(db)!.groups.map((group) => group.category), ["Obst & Gemüse"]);
+
+  addRecipe(db, "Strudel", [["ÄPFEL", 5, "Stück"]]);
+  assert.deepEqual(listIngredients(db).map((ingredient) => ingredient.name), ["Äpfel"]);
+});
+
+test("a tick for a line of a replaced list hits no other line", () => {
+  const db = emptyDb();
+  listWith(db, ["Tomaten", 200, "g"]);
+  const old = lines(db)[0]!.id;
+  applyPlan(db, [entry(addRecipe(db, "Curry", [["Reis", 200, "g"]]))], NOW);
+
+  assert.throws(() => setLineState(db, old, { checked: true }), HttpError);
+  assert.ok(lines(db).every((line) => !line.checked));
 });

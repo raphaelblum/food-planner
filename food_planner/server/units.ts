@@ -23,7 +23,7 @@ export function listUnits(db: DatabaseSync): Unit[] {
  */
 export function ensureUnit(db: DatabaseSync, name: string): number {
   const clean = name.trim();
-  const found = db.prepare("SELECT id FROM units WHERE lower(name) = lower(?)").get(clean) as
+  const found = db.prepare("SELECT id FROM units WHERE fold(name) = fold(?)").get(clean) as
     | { id: number }
     | undefined;
   if (found) return found.id;
@@ -63,12 +63,12 @@ export function renameUnit(db: DatabaseSync, id: number, name: string): void {
   // The unique index is case-sensitive, so „TL" and „tl" would both fit into
   // the list and split the recipes between two units that read the same.
   const clash = db
-    .prepare("SELECT id FROM units WHERE lower(name) = lower(?) AND id IS NOT ?")
+    .prepare("SELECT id FROM units WHERE fold(name) = fold(?) AND id IS NOT ?")
     .get(clean, id);
-  if (clash) throw httpMessage(409, `„${clean}" gibt es schon.`);
+  if (clash) throw httpMessage(409, `„${clean}“ gibt es schon.`);
 
   const res = db.prepare("UPDATE units SET name = ? WHERE id = ?").run(clean, id);
-  if (res.changes === 0) throw httpMessage(404, `unknown unit ${id}`);
+  if (res.changes === 0) throw httpMessage(404, "Die Einheit gibt es nicht mehr.");
 }
 
 /**
@@ -80,7 +80,7 @@ export function deleteUnit(db: DatabaseSync, id: number): void {
   const unit = db.prepare("SELECT name FROM units WHERE id = ?").get(id) as
     | { name: string }
     | undefined;
-  if (!unit) throw httpMessage(404, `unknown unit ${id}`);
+  if (!unit) throw httpMessage(404, "Die Einheit gibt es nicht mehr.");
 
   const said = whyItStays(db, { id, name: unit.name });
   if (said) throw httpMessage(409, said);
@@ -114,10 +114,21 @@ function whyItStays(db: DatabaseSync, { id, name }: Unit): string | null {
     places.push(`in ${recipeLines} ${recipeLines === 1 ? "Zutatenzeile" : "Zutatenzeilen"}`);
   }
   if (dishLines > 0) places.push("bei einem eigenen Gericht");
-  if (weeklyLines > 0) places.push("in „Jede Woche\"");
+  if (weeklyLines > 0) places.push("in „Jede Woche“");
   if (listLines > 0) places.push("auf der Einkaufsliste");
   if (places.length === 0) return null;
   const last = places.pop()!;
   const listed = places.length > 0 ? `${places.join(", ")} und ${last}` : last;
-  return `„${name}" steht noch ${listed}.`;
+  return `„${name}“ steht noch ${listed}.`;
+}
+
+/**
+ * Refuses line items in a unit that isn't there any more: the other phone may
+ * have deleted it while this one still offered it.
+ */
+export function requireUnits(db: DatabaseSync, lines: readonly { unitId: number }[]): void {
+  const known = new Set(listUnits(db).map((unit) => unit.id));
+  if (lines.some((line) => !known.has(line.unitId))) {
+    throw httpMessage(400, "Eine der Einheiten gibt es nicht mehr.");
+  }
 }

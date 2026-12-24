@@ -2,14 +2,14 @@
 import type { DatabaseSync } from "node:sqlite";
 import { dbPath, readSettings } from "./db.ts";
 import { listCategories, setIngredientCategory } from "./categories.ts";
-import { deleteUnit, listUnits, renameUnit, reorderUnits } from "./units.ts";
+import { deleteUnit, listUnits, renameUnit, reorderUnits, requireUnits } from "./units.ts";
 import { importCookidoo } from "./cookidoo.ts";
 import { bringLists, sendToBring } from "./bring.ts";
 import { homeAssistant, type HomeAssistant } from "./homeassistant.ts";
-import { HttpError, readJson } from "./http.ts";
+import { HttpError, httpMessage, readJson } from "./http.ts";
 import { drawDraft, drawSlot, type SlotRequest, type TimeCategory } from "./draw.ts";
 import { addDish, removeDish, type DishInput } from "./dishes.ts";
-import { applyPlan, currentPlan, planHistory, type PlanEntry } from "./plan.ts";
+import { applyPlan, currentPlan, planHistory, setDone, type PlanEntry } from "./plan.ts";
 import { createRouter, type Router } from "./router.ts";
 import { addWeekly, listWeekly, removeWeekly, updateWeekly } from "./weekly.ts";
 import {
@@ -91,12 +91,15 @@ export function apiRouter(db: DatabaseSync, ha: HomeAssistant = homeAssistant): 
     "POST /api/recipes": async (req) => {
       const input = await readJson<RecipeInput>(req);
       throwOnErrors(validate(db, input));
+      requireUnits(db, input.ingredients);
       return createRecipe(db, input);
     },
 
     "PUT /api/recipes/:id": async (req, { id }) => {
       const input = await readJson<RecipeInput>(req);
+      if (!getRecipe(db, id)) throw httpMessage(404, "Das Rezept gibt es nicht mehr.");
       throwOnErrors(validate(db, input, id));
+      requireUnits(db, input.ingredients);
       return updateRecipe(db, id, input);
     },
 
@@ -109,7 +112,7 @@ export function apiRouter(db: DatabaseSync, ha: HomeAssistant = homeAssistant): 
     "POST /api/recipes/:id/archive": async (req, { id }) => {
       const { archived } = await readJson<{ archived: boolean }>(req);
       const out = setArchived(db, id, archived);
-      if (!out) throw new HttpError(404, { error: "not found" });
+      if (!out) throw new HttpError(404, { error: "Das Rezept gibt es nicht mehr." });
       return out;
     },
 
@@ -122,7 +125,7 @@ export function apiRouter(db: DatabaseSync, ha: HomeAssistant = homeAssistant): 
       const { active } = await readJson<{ active?: unknown }>(req);
       // The date goes in because switching off inside the period is itself a
       // "not this year" — which month it is decides that (`seasons.ts`).
-      setSeasonActive(db, id, readSwitch(active), new Date());
+      setSeasonActive(db, id, readSwitch(active, "active"), new Date());
       return listSeasons(db, new Date());
     },
 
@@ -215,8 +218,13 @@ export function apiRouter(db: DatabaseSync, ha: HomeAssistant = homeAssistant): 
     // shopping area, and one round trip can't answer with a list the plan
     // didn't write.
     "POST /api/plan": async (req) => {
-      const body = await readJson<{ items?: unknown }>(req);
-      const plan = applyPlan(db, readEntries(body.items));
+      const body = await readJson<{ items?: unknown; knownPlan?: unknown }>(req);
+      const plan = applyPlan(
+        db,
+        readEntries(body.items),
+        new Date(),
+        typeof body.knownPlan === "string" || body.knownPlan === null ? body.knownPlan : undefined,
+      );
       return { plan, shopping: shoppingList(db) };
     },
 
@@ -239,13 +247,26 @@ export function apiRouter(db: DatabaseSync, ha: HomeAssistant = homeAssistant): 
       return { plan: currentPlan(db), shopping: shoppingList(db) };
     },
 
+    // What has been eaten, for a drawn dish and a one-off one. Both answer with
+    // the plan; the shopping list has nothing to do with it.
+    "PATCH /api/plan/items/:id": async (req, { id }) => {
+      const body = await readJson<{ done?: unknown }>(req);
+      setDone(db, "plan_items", id, readSwitch(body.done, "done"));
+      return currentPlan(db);
+    },
+
+    "PATCH /api/plan/dishes/:id": async (req, { id }) => {
+      const body = await readJson<{ done?: unknown }>(req);
+      setDone(db, "plan_dishes", id, readSwitch(body.done, "done"));
+      return currentPlan(db);
+    },
+
     // The list of the current plan, written when it was applied — null as long
     // as there is no plan to shop for.
     "GET /api/shopping": () => shoppingList(db),
 
-    // The three writes of the shopping trip all answer with the whole list:
-    // it is short, and the phone shopping along gets the other one's ticks
-    // with its own next tap instead of a state of its own.
+    // The three writes of the shopping trip all answer with the whole list: it
+    // is short, and whoever ticks sees the other phone's ticks along with it.
     "PATCH /api/shopping/:id": async (req, { id }) => {
       const body = await readJson<LineState>(req);
       setLineState(db, id, { checked: readFlag(body.checked), struck: readFlag(body.struck) });
@@ -375,10 +396,10 @@ function readIds(raw: unknown): number[] {
   return raw as number[];
 }
 
-/** The switch of a season, which unlike a shopping flag has to say which way. */
-function readSwitch(raw: unknown): boolean {
+/** A switch, which unlike a shopping flag has to say which way. */
+function readSwitch(raw: unknown, name: string): boolean {
   const flag = readFlag(raw);
-  if (flag === undefined) throw new HttpError(400, { error: "active missing" });
+  if (flag === undefined) throw new HttpError(400, { error: `${name} missing` });
   return flag;
 }
 

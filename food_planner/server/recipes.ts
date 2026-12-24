@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { inTransaction } from "./db.ts";
 import { effectiveSeasons, type RecipeSeason } from "./seasons.ts";
+import { weeksSince } from "./weeks.ts";
 
 export type RecipeType = "main" | "breakfast";
 
@@ -61,6 +62,11 @@ export interface Recipe {
    * draft card and the plan card can name the seasons without asking per row.
    */
   seasons: RecipeSeason[];
+  /**
+   * Whole weeks since it was last in a plan, 0 for this week, null for never.
+   * What the rotation judges by, shown so that a free choice can judge by it too.
+   */
+  weeksSinceCooked: number | null;
 }
 
 // ---- Reading ----
@@ -70,7 +76,7 @@ const RECIPE_COLUMNS = `
   link, notes, archived
 `;
 
-export function listRecipes(db: DatabaseSync): Recipe[] {
+export function listRecipes(db: DatabaseSync, now = new Date()): Recipe[] {
   const rows = db.prepare(`SELECT ${RECIPE_COLUMNS} FROM recipes ORDER BY name`).all();
   const ingredientRows = db
     .prepare(
@@ -96,8 +102,9 @@ export function listRecipes(db: DatabaseSync): Recipe[] {
   }
 
   const seasons = effectiveSeasons(db);
+  const cooked = lastCookedWeeks(db, now);
   return (
-    rows as unknown as (Omit<Recipe, "ingredients" | "archived" | "seasons"> & {
+    rows as unknown as (Omit<Recipe, "ingredients" | "archived" | "seasons" | "weeksSinceCooked"> & {
       archived: number;
     })[]
   ).map((r) => ({
@@ -105,7 +112,24 @@ export function listRecipes(db: DatabaseSync): Recipe[] {
     archived: r.archived === 1,
     ingredients: byRecipe.get(r.id) ?? [],
     seasons: seasons.get(r.id) ?? [],
+    weeksSinceCooked: cooked.get(r.id) ?? null,
   }));
+}
+
+/** Per recipe the most recent cook event, as a distance in weeks from now. */
+function lastCookedWeeks(db: DatabaseSync, now: Date): Map<number, number> {
+  const rows = db
+    .prepare("SELECT recipe_id AS recipeId, week FROM cook_events")
+    .all() as unknown as { recipeId: number; week: string }[];
+
+  const weeks = new Map<number, number>();
+  for (const row of rows) {
+    const since = weeksSince(row.week, now);
+    if (since === null) continue;
+    const known = weeks.get(row.recipeId);
+    if (known === undefined || since < known) weeks.set(row.recipeId, since);
+  }
+  return weeks;
 }
 
 export function getRecipe(db: DatabaseSync, id: number): Recipe | undefined {
@@ -150,9 +174,9 @@ export function validate(
     errors.push({ field: "name", message: "Ein Name fehlt." });
   } else {
     const clash = db
-      .prepare("SELECT id FROM recipes WHERE lower(name) = lower(?) AND id IS NOT ?")
+      .prepare("SELECT id FROM recipes WHERE fold(name) = fold(?) AND id IS NOT ?")
       .get(name, ignoreId ?? null);
-    if (clash) errors.push({ field: "name", message: `„${name}" gibt es schon.` });
+    if (clash) errors.push({ field: "name", message: `„${name}“ gibt es schon.` });
   }
 
   if (input.type !== "main" && input.type !== "breakfast") {
@@ -163,9 +187,13 @@ export function validate(
   }
   if (!input.activeMin) {
     errors.push({ field: "activeMin", message: "Arbeitszeit fehlt." });
+  } else if (!isMinutes(input.activeMin)) {
+    errors.push({ field: "activeMin", message: "Die Arbeitszeit braucht ganze Minuten." });
   }
   if (!input.totalMin) {
     errors.push({ field: "totalMin", message: "Gesamtzeit fehlt." });
+  } else if (!isMinutes(input.totalMin)) {
+    errors.push({ field: "totalMin", message: "Die Gesamtzeit braucht ganze Minuten." });
   }
   if (input.activeMin && input.totalMin && input.activeMin > input.totalMin) {
     errors.push({
@@ -184,6 +212,10 @@ export function validate(
   return errors;
 }
 
+function isMinutes(value: unknown): boolean {
+  return Number.isInteger(value) && (value as number) > 0;
+}
+
 // ---- Writing ----
 
 /**
@@ -194,7 +226,8 @@ export function validate(
 export function ensureIngredient(db: DatabaseSync, name: string): number {
   const clean = name.trim();
   const found = db
-    .prepare("SELECT id FROM ingredients WHERE lower(name) = lower(?)")
+    // The exact spelling first: a database from before `fold` may hold both.
+    .prepare("SELECT id FROM ingredients WHERE fold(name) = fold(?1) ORDER BY name <> ?1, id")
     .get(clean) as { id: number } | undefined;
   if (found) return found.id;
   const res = db.prepare("INSERT INTO ingredients (name) VALUES (?)").run(clean);

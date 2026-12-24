@@ -294,8 +294,8 @@ const UNIT_ALIASES: Record<string, string> = {
 /** Longest unit name we accept — keeps a stray sentence out of the unit list. */
 const UNIT_MAX = 15;
 
-/** A leading amount: "2", "0,5", "½", "1 ½", "1 - 2". */
-const NUMBER = /^(\d+(?:[.,]\d+)?)?\s*([½⅓⅔¼¾⅕⅖⅗⅘⅙⅛⅜⅝⅞])?(?:\s*[-–/]\s*\d+(?:[.,]\d+)?)?/;
+/** A leading amount: "2", "0,5", "1.000", "½", "1 ½", "1 - 2". */
+const NUMBER = /^([1-9]\d{0,2}(?:\.\d{3})+(?![\d,])|\d+(?:[.,]\d+)?)?\s*([½⅓⅔¼¾⅕⅖⅗⅘⅙⅛⅜⅝⅞])?(?:\s*[-–/]\s*\d+(?:[.,]\d+)?)?/;
 
 function unitName(raw: string): string | null {
   const clean = squash(raw).replace(/\.$/, "");
@@ -303,6 +303,12 @@ function unitName(raw: string): string | null {
   const known = UNIT_ALIASES[clean.toLowerCase()];
   if (known) return known;
   return clean.length <= UNIT_MAX && !/\d/.test(clean) ? clean : null;
+}
+
+/** "0,5" → 0.5, and "1.000" → 1000: a German page groups with the point. */
+function readNumber(text: string): number {
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(text)) return Number(text.replaceAll(".", ""));
+  return Number(text.replace(",", "."));
 }
 
 /**
@@ -315,7 +321,7 @@ export function splitAmount(raw: string): { amount: number | null; unit: string 
 
   // A range ("1 - 2 EL") counts as its lower bound, so nothing is bought twice.
   const number = clean.match(NUMBER);
-  const whole = number?.[1] ? Number(number[1].replace(",", ".")) : null;
+  const whole = number?.[1] ? readNumber(number[1]) : null;
   const fraction = number?.[2] ? FRACTIONS[number[2]]! : null;
   if (whole === null && fraction === null) {
     // Text without a number ("nach Geschmack") states neither amount nor unit.

@@ -9,6 +9,7 @@
 // change to „Jede Woche", whose items every applied plan writes afresh.
 import type { DatabaseSync } from "node:sqlite";
 import { listCategories, UNSORTED } from "./categories.ts";
+import { freshId } from "./db.ts";
 import { httpMessage } from "./http.ts";
 import type { PlanItem } from "./plan.ts";
 
@@ -59,18 +60,18 @@ interface CountedLine {
  * transaction: a plan without its list would send the user shopping with
  * nothing to buy.
  */
-export function writeShoppingList(db: DatabaseSync, planId: number, items: PlanItem[]): void {
+export function writeShoppingList(db: DatabaseSync, planId: number, items: Pick<PlanItem, "recipe">[]): void {
   const item = db.prepare(
-    `INSERT INTO shopping_items (plan_id, ingredient_id, amount, unit_id, count, position)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO shopping_items (id, plan_id, ingredient_id, amount, unit_id, count, position)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   const source = db.prepare(
     "INSERT INTO shopping_item_sources (shopping_item_id, recipe_id) VALUES (?, ?)",
   );
 
   aggregate(items).forEach((line, i) => {
-    const res = item.run(planId, line.ingredientId, line.amount, line.unitId, line.count, i);
-    const itemId = Number(res.lastInsertRowid);
+    const itemId = freshId(db, "shopping_items");
+    item.run(itemId, planId, line.ingredientId, line.amount, line.unitId, line.count, i);
     for (const recipeId of line.sources) source.run(itemId, recipeId);
   });
 }
@@ -81,7 +82,7 @@ export function writeShoppingList(db: DatabaseSync, planId: number, items: PlanI
  * summed and units never converted, so `200 g` and `1 Dose` of the same
  * ingredient stay two lines.
  */
-function aggregate(items: PlanItem[]): CountedLine[] {
+function aggregate(items: Pick<PlanItem, "recipe">[]): CountedLine[] {
   const lines = new Map<string, CountedLine>();
   for (const { recipe } of items) {
     for (const ingredient of recipe.ingredients) {
@@ -157,13 +158,12 @@ function putLine(db: DatabaseSync, planId: number, item: LineKey): number {
     db.prepare("UPDATE shopping_items SET count = count + 1, sent = 0 WHERE id = ?").run(found.id);
     return found.id;
   }
-  const res = db
-    .prepare(
-      `INSERT INTO shopping_items (plan_id, ingredient_id, amount, unit_id, count)
-       VALUES (?, ?, ?, ?, 1)`,
-    )
-    .run(planId, item.ingredientId, item.amount, item.unitId);
-  return Number(res.lastInsertRowid);
+  const id = freshId(db, "shopping_items");
+  db.prepare(
+    `INSERT INTO shopping_items (id, plan_id, ingredient_id, amount, unit_id, count)
+     VALUES (?, ?, ?, ?, ?, 1)`,
+  ).run(id, planId, item.ingredientId, item.amount, item.unitId);
+  return id;
 }
 
 /**
@@ -310,7 +310,7 @@ export function setLineState(db: DatabaseSync, id: number, state: LineState): vo
         WHERE id = ?`,
     )
     .run(flag(state.checked), flag(state.struck), id);
-  if (res.changes === 0) throw httpMessage(404, `unknown shopping item ${id}`);
+  if (res.changes === 0) throw httpMessage(404, "Die Zeile steht nicht mehr auf der Liste.");
 }
 
 function flag(value: boolean | undefined): number | null {
@@ -320,8 +320,9 @@ function flag(value: boolean | undefined): number | null {
 /**
  * Adds what stands in no recipe („Klopapier"). It belongs to no plan: an open
  * errand survives handover, replacement and every week boundary (issue 11).
- * It goes to the end of the list: without an ingredient it has no category to
- * sort it into, so it shares the heading of everything else uncategorized.
+ * It goes to the end of its heading. Which one that is, `readLines` decides: a
+ * text that names a known ingredient („Milch") stands on that one's shelf, and
+ * everything else shares the heading of the uncategorized.
  */
 export function addManualLine(db: DatabaseSync, text: string): void {
   const clean = text.trim();
@@ -336,7 +337,11 @@ export function addManualLine(db: DatabaseSync, text: string): void {
       "SELECT COALESCE(MAX(position), -1) + 1 AS next FROM shopping_items WHERE plan_id IS NULL",
     )
     .get() as { next: number };
-  db.prepare("INSERT INTO shopping_items (manual_text, position) VALUES (?, ?)").run(clean, next);
+  db.prepare("INSERT INTO shopping_items (id, manual_text, position) VALUES (?, ?, ?)").run(
+    freshId(db, "shopping_items"),
+    clean,
+    next,
+  );
 }
 
 /**
@@ -347,7 +352,7 @@ export function removeManualLine(db: DatabaseSync, id: number): void {
   const row = db.prepare("SELECT manual_text AS text FROM shopping_items WHERE id = ?").get(id) as
     | { text: string | null }
     | undefined;
-  if (!row) throw httpMessage(404, `unknown shopping item ${id}`);
+  if (!row) throw httpMessage(404, "Die Zeile steht nicht mehr auf der Liste.");
   if (row.text === null) {
     throw httpMessage(409, "Die Zeile kommt aus einem Gericht — dafür ist das Streichen da.");
   }
@@ -416,7 +421,11 @@ function readLines(db: DatabaseSync, planId: number): LineRow[] {
       `SELECT s.id,
               s.ingredient_id                AS ingredientId,
               COALESCE(i.name, s.manual_text) AS name,
-              COALESCE(i.category, ?)         AS category,
+              COALESCE(i.category,
+                       (SELECT known.category FROM ingredients known
+                         WHERE fold(known.name) = fold(s.manual_text)
+                         LIMIT 1),
+                       ?)                     AS category,
               s.amount,
               u.name                          AS unit,
               s.count,

@@ -75,7 +75,11 @@ CREATE TABLE IF NOT EXISTS plan_items (
   plan_id   INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
   recipe_id INTEGER NOT NULL REFERENCES recipes(id),
   slot_type TEXT NOT NULL CHECK (slot_type IN ('main', 'breakfast')),
-  position  INTEGER NOT NULL DEFAULT 0
+  position  INTEGER NOT NULL DEFAULT 0,
+  -- Already on the table this week. A note for whoever opens the fridge next;
+  -- the rotation counts the dish as cooked since the plan was applied, ticked
+  -- or not. Added after the table, so `migrate` adds it to older databases.
+  done      INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1))
 );
 
 -- Basis of the rotation: weight = (weeks since last cooked)².
@@ -174,7 +178,9 @@ CREATE TABLE IF NOT EXISTS plan_dishes (
   -- Where it is cooked from, when it came from a pasted Cookidoo link. Added
   -- after the table, so `migrate` adds it to databases that predate it.
   link     TEXT,
-  position INTEGER NOT NULL DEFAULT 0
+  position INTEGER NOT NULL DEFAULT 0,
+  -- Like plan_items.done, and added later like it.
+  done     INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1))
 );
 
 -- What to buy for it, as structured as a recipe's line items: the shopping

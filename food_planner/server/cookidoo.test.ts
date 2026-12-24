@@ -141,3 +141,9 @@ test("isCookidooUrl lässt nur Cookidoo-Seiten durch", () => {
   assert.equal(isCookidooUrl("file:///etc/passwd"), false);
   assert.equal(isCookidooUrl("kein Link"), false);
 });
+
+test("reads the point of a German page as a thousands separator", () => {
+  assert.deepEqual(splitAmount("1.000 g"), { amount: 1000, unit: "g" });
+  assert.deepEqual(splitAmount("1.5 kg"), { amount: 1.5, unit: "kg" });
+  assert.deepEqual(splitAmount("0.125 l"), { amount: 0.125, unit: "l" });
+});
